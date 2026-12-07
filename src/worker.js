@@ -702,40 +702,73 @@ export class Game {
     const now = Date.now();
     const c = this.meta.crash;
     const a = this.meta.arena;
-    const BOT_NAMES = ['Amir_T', 'Reza99', 'Sara_K', 'Mamad_X', 'NimaTon', 'Ali_Pro', 'Parsa021', 'Kian_V', 'Sina_R', 'Arman_G', 'Dorsa_M', 'Taha_77', 'Behrad', 'Pouya_T', 'Shayan'];
+    const FAKE_PLAYERS = [
+      { id: 'u_90101', name: 'امیررضا' },
+      { id: 'u_90102', name: 'سارا' },
+      { id: 'u_90103', name: 'محمد' },
+      { id: 'u_90104', name: 'نیما' },
+      { id: 'u_90105', name: 'علیرضا' },
+      { id: 'u_90106', name: 'پارسا' },
+      { id: 'u_90107', name: 'کیان' },
+      { id: 'u_90108', name: 'سینا' },
+      { id: 'u_90109', name: 'آرمان' },
+      { id: 'u_90110', name: 'درسا' }
+    ];
 
     if (!this.botState) this.botState = { lastCrashId: 0, lastArenaAt: 0 };
 
-    // Crash bots during betting phase (only add if no bots present yet for this round)
-    const hasCrashBot = Object.keys(c.bets || {}).some(k => k.startsWith('bot_'));
-    if (c && c.phase === 'bet' && !hasCrashBot) {
+    // Crash: pick a random subset from the 10 players during betting phase
+    const hasFakeInRound = Object.keys(c.bets || {}).some(k => FAKE_PLAYERS.some(fp => fp.id === k));
+    if (c && c.phase === 'bet' && !hasFakeInRound) {
       this.botState.lastCrashId = c.id;
-      const count = 3 + Math.floor(rnd() * 3);
-      const used = new Set();
+      const shuffled = [...FAKE_PLAYERS].sort(() => rnd() - 0.5);
+      const count = 3 + Math.floor(rnd() * 6); // 3 to 8 players per round
       for (let i = 0; i < count; i++) {
-        const idx = Math.floor(rnd() * BOT_NAMES.length);
-        if (used.has(idx)) continue;
-        used.add(idx);
-        const botId = 'bot_' + idx;
+        const fp = shuffled[i];
         const amt = Math.round((0.01 + rnd() * 0.49) * 100) / 100;
-        const auto = Math.round((1.3 + rnd() * 3.5) * 100) / 100;
-        c.bets[botId] = {
-          a: { amount: amt, shield: false, shieldFee: 0, auto, winAmount: 0, isBot: true, botName: BOT_NAMES[idx], online: true },
+        const cashAt = Math.round((1.15 + rnd() * 3.85) * 100) / 100;
+        c.bets[fp.id] = {
+          a: {
+            amount: amt,
+            shield: false,
+            shieldFee: 0,
+            auto: cashAt,
+            cashTarget: cashAt,
+            winAmount: 0,
+            playerName: fp.name,
+            online: rnd() > 0.12
+          },
           b: null
         };
       }
       this.saveMeta();
     }
 
-    // Arena bots (up to 2 bots if room has < 2 players or < 3 players, every ~5s)
-    if (a && Array.isArray(a.players) && a.players.length < 3 && now - this.botState.lastArenaAt > 5000) {
+    // During run phase, fake players cash out on their own as multiplier reaches their target
+    if (c && c.phase === 'run') {
+      const m = this.crashMult(now);
+      let changed = false;
+      for (const fp of FAKE_PLAYERS) {
+        const entry = c.bets[fp.id];
+        if (!entry || !entry.a || entry.a.cashed || entry.a.lost) continue;
+        const target = Number(entry.a.cashTarget || entry.a.auto || 1.5);
+        if (m >= target) {
+          entry.a.cashed = Math.round(target * 100) / 100;
+          entry.a.winAmount = r4(entry.a.amount * entry.a.cashed);
+          changed = true;
+        }
+      }
+      if (changed) this.saveMeta();
+    }
+
+    // Arena players (from the same pool, up to 2-3)
+    if (a && Array.isArray(a.players) && a.players.length < 3 && now - this.botState.lastArenaAt > 6000) {
       if (!a.endAt || a.endAt - now > 2500) {
         this.botState.lastArenaAt = now;
-        const idx = Math.floor(rnd() * BOT_NAMES.length);
-        const botId = 'bot_' + idx;
-        if (!a.players.some(p => p.id === botId)) {
+        const fp = FAKE_PLAYERS[Math.floor(rnd() * FAKE_PLAYERS.length)];
+        if (!a.players.some(p => p.id === fp.id)) {
           const amt = Math.round((0.01 + rnd() * 0.49) * 100) / 100;
-          a.players.push({ id: botId, name: BOT_NAMES[idx], amount: amt, isBot: true });
+          a.players.push({ id: fp.id, name: fp.name, amount: amt });
           if (a.players.length >= 2 && !a.endAt) {
             a.endAt = now + ARENA_WAIT;
           }
@@ -1017,8 +1050,10 @@ export class Game {
         this.touch(u);
         for (const [id, entry] of Object.entries(c.bets)) {
           const uObj = this.users[id];
-          const pName = uObj?.name || entry.a?.botName || entry.b?.botName || id;
-          const isOnline = id.startsWith('bot_') ? true : (uObj ? (now - Number(uObj.lastSeen || uObj.lastIp ? (uObj.lastSeen || now) : 0) < 12000) : false);
+          const pName = uObj?.name || entry.a?.playerName || entry.b?.playerName || id;
+          const isOnline = uObj
+            ? (now - Number(uObj.lastSeen || 0) < 12000)
+            : (entry.a?.online !== undefined ? !!entry.a.online : true);
           if (entry.a) {
             playersList.push({
               name: `${pName} #1${entry.a.shield ? ' 🛡️' : ''}`,
