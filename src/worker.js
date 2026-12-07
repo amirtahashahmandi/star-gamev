@@ -173,6 +173,10 @@ export class Game {
     this.meta = (await s.get('meta')) || {
       settings: { maxMult: 25, edge: CRASH_EDGE, startCoins: 0 },
       tonDeposit: { address: DEFAULT_TON_DEPOSIT_ADDR, memo: DEFAULT_TON_DEPOSIT_MEMO },
+      banners: [
+        { title: '🏷 جایزه‌ی اسم ربات', text: 'آیدی بات را در اسمت بگذار و هر روز جایزه بگیر' },
+        { title: '⚔️ آرنای زنده', text: 'با بازیکن‌ها رقابت کن، شانس برد = سهم تو از بانک' }
+      ],
       missionsConfig: defaultMissionsConfig(),
       promoPool: 1.0,
       history: [],
@@ -192,6 +196,12 @@ export class Game {
     }
     if (!this.meta.tonDeposit || !this.meta.tonDeposit.address) {
       this.meta.tonDeposit = { address: DEFAULT_TON_DEPOSIT_ADDR, memo: DEFAULT_TON_DEPOSIT_MEMO };
+    }
+    if (!Array.isArray(this.meta.banners) || this.meta.banners.length < 2) {
+      this.meta.banners = [
+        { title: '🏷 جایزه‌ی اسم ربات', text: 'آیدی بات را در اسمت بگذار و هر روز جایزه بگیر' },
+        { title: '⚔️ آرنای زنده', text: 'با بازیکن‌ها رقابت کن، شانس برد = سهم تو از بانک' }
+      ];
     }
     if (!Array.isArray(this.meta.missionsConfig) || this.meta.missionsConfig.length === 0) {
       this.meta.missionsConfig = defaultMissionsConfig();
@@ -1110,6 +1120,7 @@ export class Game {
             joined: arenaPlayers.some(p => p.id === u.id),
             last: a?.last || null
           },
+          banners: this.meta.banners,
           features: { plinko: true, mines: true },
           mines: minesView(u.mines)
         };
@@ -1537,6 +1548,7 @@ export class Game {
             address: this.meta.tonDeposit?.address || DEFAULT_TON_DEPOSIT_ADDR,
             memo: this.meta.tonDeposit?.memo || DEFAULT_TON_DEPOSIT_MEMO
           },
+          banners: this.meta.banners || [],
           missionsConfig: this.meta.missionsConfig || [],
           settings: { ...S, startCoins: 0 }
         });
@@ -1631,6 +1643,23 @@ export class Game {
         this.meta.tonDeposit = { address, memo };
         this.saveMeta();
         return json(200, { ok: true, tonDeposit: this.meta.tonDeposit });
+      }
+
+      case 'POST /api/admin/banner': {
+        const b1Title = String(body.b1Title || '').trim();
+        const b1Text = String(body.b1Text || '').trim();
+        const b2Title = String(body.b2Title || '').trim();
+        const b2Text = String(body.b2Text || '').trim();
+        const cur = this.meta.banners || [
+          { title: '🏷 جایزه‌ی اسم ربات', text: 'آیدی بات را در اسمت بگذار و هر روز جایزه بگیر' },
+          { title: '⚔️ آرنای زنده', text: 'با بازیکن‌ها رقابت کن، شانس برد = سهم تو از بانک' }
+        ];
+        this.meta.banners = [
+          { title: b1Title || cur[0]?.title || '🏷 جایزه‌ی اسم ربات', text: b1Text || cur[0]?.text || '' },
+          { title: b2Title || cur[1]?.title || '⚔️ آرنای زنده', text: b2Text || cur[1]?.text || '' }
+        ];
+        this.saveMeta();
+        return json(200, { ok: true, banners: this.meta.banners });
       }
 
       case 'POST /api/admin/mission_add': {

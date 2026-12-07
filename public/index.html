@@ -8,19 +8,19 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700;800;900&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#070617;--panel:#17143a;--panel2:#0f0d29;--line:rgba(160,150,255,.17);--acc:#8b6cff;--acc2:#2fe0e6;--gold:#ffce45;--ok:#20d58a;--bad:#ff4d73;--tx:#f6f4ff;--mut:#9d99c4}
+:root{--bg:#090305;--panel:#19070c;--panel2:#110408;--line:rgba(255,45,85,.24);--acc:#ff1e42;--acc2:#ff5e78;--gold:#ffcf48;--ok:#20d58a;--bad:#ff2e55;--tx:#fff5f7;--mut:#b88d96}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--tx);font-family:Vazirmatn,system-ui,Tahoma,sans-serif;overflow-x:hidden}
 body{min-height:100vh}
 #bgc{position:fixed;inset:0;z-index:0;opacity:.6}
-.aur{position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(90% 45% at 50% -5%,rgba(123,92,255,.35),transparent 70%),radial-gradient(60% 35% at 100% 60%,rgba(47,224,230,.12),transparent 70%)}
-.floor{position:fixed;left:-60%;right:-60%;bottom:0;height:42vh;z-index:0;pointer-events:none;background-image:linear-gradient(rgba(139,108,255,.35) 1px,transparent 1px),linear-gradient(90deg,rgba(139,108,255,.35) 1px,transparent 1px);background-size:44px 44px;transform:perspective(320px) rotateX(62deg);transform-origin:bottom;-webkit-mask-image:linear-gradient(transparent,#000);mask-image:linear-gradient(transparent,#000);animation:flr 3s linear infinite;opacity:.45}
+.aur{position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(90% 45% at 50% -5%,rgba(220,20,60,.36),transparent 70%),radial-gradient(60% 35% at 100% 60%,rgba(255,30,66,.16),transparent 70%)}
+.floor{position:fixed;left:-60%;right:-60%;bottom:0;height:42vh;z-index:0;pointer-events:none;background-image:linear-gradient(rgba(255,30,66,.35) 1px,transparent 1px),linear-gradient(90deg,rgba(255,30,66,.35) 1px,transparent 1px);background-size:44px 44px;transform:perspective(320px) rotateX(62deg);transform-origin:bottom;-webkit-mask-image:linear-gradient(transparent,#000);mask-image:linear-gradient(transparent,#000);animation:flr 3s linear infinite;opacity:.45}
 @keyframes flr{to{background-position:0 44px}}
 #app{position:relative;z-index:1;max-width:480px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) 14px 108px;min-height:100vh}
-.glass{background:linear-gradient(170deg,rgba(35,30,82,.93),rgba(15,13,41,.95));border:1px solid var(--line);border-radius:24px;box-shadow:0 6px 0 #08061a,0 18px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.12)}
+.glass{background:linear-gradient(170deg,rgba(42,9,18,.94),rgba(16,4,8,.96));border:1px solid var(--line);border-radius:24px;box-shadow:0 6px 0 #090103,0 18px 30px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,90,115,.16)}
 .card{padding:16px;margin-bottom:18px}
 h3{margin:0 0 12px;font-size:15px;font-weight:800;display:flex;align-items:center;gap:6px}
-button{font:inherit;border:0;border-radius:16px;padding:12px 16px;color:#fff;font-weight:800;cursor:pointer;background:linear-gradient(180deg,#9a7bff,#6a49ee);box-shadow:0 5px 0 #3d27a3,0 10px 18px rgba(106,73,238,.35),inset 0 1px 0 rgba(255,255,255,.35);transition:transform .08s,box-shadow .08s,filter .2s}
+button{font:inherit;border:0;border-radius:16px;padding:12px 16px;color:#fff;font-weight:800;cursor:pointer;background:linear-gradient(180deg,#ff3b5c,#b80d2c);box-shadow:0 5px 0 #5c0414,0 10px 18px rgba(220,20,60,.35),inset 0 1px 0 rgba(255,255,255,.3);transition:transform .08s,box-shadow .08s,filter .2s}
 button:active{transform:translateY(4px);box-shadow:0 1px 0 #3d27a3,inset 0 1px 0 rgba(255,255,255,.3)}
 button:disabled{filter:saturate(.35) brightness(.7);cursor:default}
 button.g{background:linear-gradient(180deg,#34e39d,#0fa86a);box-shadow:0 5px 0 #08673f,0 10px 18px rgba(32,213,138,.3),inset 0 1px 0 rgba(255,255,255,.4)}
@@ -49,7 +49,7 @@ input:focus{border-color:var(--acc2)}
 .bn .ic{position:absolute;left:8px;bottom:6px;width:100px;height:100px;animation:flt 3.4s ease-in-out infinite}
 .bn::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.2) 50%,transparent 60%);transform:translateX(-120%);animation:shine 5s infinite}
 @keyframes shine{to{transform:translateX(120%)}}@keyframes flt{50%{transform:translateY(-8px) rotate(-5deg)}}
-.b1{background:linear-gradient(135deg,#ff5d8f,#7b2ff7)}.b2{background:linear-gradient(135deg,#0fa87a,#1668d6)}.b3{background:linear-gradient(135deg,#5a45f0,#12b5cf)}
+.b1{background:linear-gradient(135deg,#99001f,#240309)}.b2{background:linear-gradient(135deg,#c91438,#190509)}.b3{background:linear-gradient(135deg,#7a0920,#120306)}
 .dots{display:flex;gap:6px;justify-content:center;margin-bottom:14px}.dots i{width:6px;height:6px;border-radius:9px;background:rgba(255,255,255,.22);transition:.3s}.dots i.on{width:20px;background:var(--acc2)}
 .sec{font-weight:900;margin:8px 4px 14px;font-size:17px}
 .games{display:grid;grid-template-columns:1fr 1fr;gap:18px 14px;perspective:900px;margin-bottom:18px}
@@ -69,7 +69,7 @@ input:focus{border-color:var(--acc2)}
 .tabs{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));left:0;right:0;z-index:20;display:flex;justify-content:center;padding:0 14px}
 .tabs>div{display:flex;gap:4px;max-width:452px;width:100%;padding:6px;border-radius:24px}
 .tabs button{flex:1;background:none;box-shadow:none;border-radius:17px;padding:7px 2px;font-size:11px;color:var(--mut)}
-.tabs button.on{color:#fff;background:linear-gradient(180deg,#9a7bff,#5d3fdc);box-shadow:0 4px 0 #35228f;transform:translateY(-4px)}
+.tabs button.on{color:#fff;background:linear-gradient(180deg,#ff3b5c,#b80d2c);box-shadow:0 4px 0 #5c0414;transform:translateY(-4px)}
 .tabs b{display:block;font-size:20px}
 .scr{position:fixed;inset:0;z-index:30;background:radial-gradient(100% 50% at 50% 0,#251d63,#070617 70%);overflow-y:auto;display:none;padding:calc(12px + env(safe-area-inset-top)) 14px 36px}
 .scr.on{display:block;animation:pg .28s ease}.scr>div{max-width:480px;margin:0 auto}
@@ -169,8 +169,8 @@ input:focus{border-color:var(--acc2)}
   <!-- GAMES -->
   <div class="page on" id="p-games">
     <div class="ban" id="ban">
-      <div class="bn b2"><h4>🏷 جایزه‌ی اسم ربات</h4><p>آیدی بات را در اسمت بگذار و هر روز جایزه بگیر</p><svg class="ic"><use href="#i-mine"/></svg></div>
-      <div class="bn b3"><h4>⚔️ آرنای زنده</h4><p>با بازیکن‌ها رقابت کن، شانس برد = سهم تو از بانک</p><svg class="ic"><use href="#i-arena"/></svg></div>
+      <div class="bn b2" id="bnCard0"><h4 id="bnTitle0">🏷 جایزه‌ی اسم ربات</h4><p id="bnText0">آیدی بات را در اسمت بگذار و هر روز جایزه بگیر</p><svg class="ic"><use href="#i-mine"/></svg></div>
+      <div class="bn b3" id="bnCard1"><h4 id="bnTitle1">⚔️ آرنای زنده</h4><p id="bnText1">با بازیکن‌ها رقابت کن، شانس برد = سهم تو از بانک</p><svg class="ic"><use href="#i-arena"/></svg></div>
     </div>
     <div class="dots" id="dots"><i class="on"></i><i></i></div>
     <div class="sec">🎮 بازی‌ها</div>
@@ -282,6 +282,13 @@ input:focus{border-color:var(--acc2)}
     </div>
     <div class="glass card"><h3>💎 واریزهای انجام‌شده</h3><div id="adeposits"></div></div>
     <div class="glass card"><h3>💸 درخواست‌های برداشت</h3><div id="awithdrawals"></div></div>
+    <div class="glass card"><h3>🖼 ویرایش متن بنر بالای صفحه بازی</h3>
+      <input id="bn1Title" placeholder="عنوان بنر ۱" style="margin-bottom:8px">
+      <input id="bn1Text" placeholder="متن بنر ۱" style="margin-bottom:8px">
+      <input id="bn2Title" placeholder="عنوان بنر ۲" style="margin-bottom:8px">
+      <input id="bn2Text" placeholder="متن بنر ۲" style="margin-bottom:8px">
+      <button class="g" style="width:100%" onclick="adminSaveBanner()">ذخیره متن بنر</button>
+    </div>
     <div class="glass card"><h3>🎁 بونوس روی هر واریز + اطلاع‌رسانی</h3>
       <div class="row" style="margin-bottom:8px">
         <input id="sbonus" type="number" step="1" min="0" max="100" value="0" placeholder="درصد بونوس واریز (مثلاً 10)">
@@ -399,7 +406,7 @@ input:focus{border-color:var(--acc2)}
 </div></nav>
 
 <script>
-const tg=window.Telegram&&Telegram.WebApp; if(tg){try{tg.ready();tg.expand();tg.setHeaderColor&&tg.setHeaderColor('#070617');tg.setBackgroundColor&&tg.setBackgroundColor('#070617')}catch(e){}}
+const tg=window.Telegram&&Telegram.WebApp; if(tg){try{tg.ready();tg.expand();tg.setHeaderColor&&tg.setHeaderColor('#090305');tg.setBackgroundColor&&tg.setBackgroundColor('#090305')}catch(e){}}
 const DEV_UID=new URLSearchParams(location.search).get('dev');
 async function api(p,body){
   const h={'content-type':'application/json','x-init-data':tg?tg.initData:''}; if(DEV_UID)h['x-dev-user']=DEV_UID;
@@ -722,6 +729,12 @@ async function loadAdmin(){
     ];
     if($('atodayList'))$('atodayList').innerHTML=rows.join('')||'<div class="mut">امروز واریز یا برداشتی ثبت نشده است</div>';
   }
+  if(Array.isArray(d.banners)){
+    if($('bn1Title'))$('bn1Title').value=d.banners[0]?.title||'';
+    if($('bn1Text'))$('bn1Text').value=d.banners[0]?.text||'';
+    if($('bn2Title'))$('bn2Title').value=d.banners[1]?.title||'';
+    if($('bn2Text'))$('bn2Text').value=d.banners[1]?.text||'';
+  }
   if(d.tonDeposit){if($('atonaddr'))$('atonaddr').value=d.tonDeposit.address||'';if($('atonmemo'))$('atonmemo').value=d.tonDeposit.memo||''}
   renderQueueChips('aqlist',s.queue||[]);
   AU=d.users||[];
@@ -744,6 +757,17 @@ async function adminSaveTonConfig(){await api('admin/ton_config',{address:$('ato
 async function adminHist(){const u=AU.find(x=>x.id===$('aid').value||('@'+x.username)===$('aid').value);if(!u)return toast('کاربر را انتخاب کنید');$('ltitle').textContent='📜 '+u.name;$('lbody').innerHTML=ledgerHtml(u.txs||[]);openScr('ledger')}
 async function adminBan(b){await api('admin/ban',{id:$('aid').value,banned:b});toast('انجام شد');loadAdmin()}
 async function adminSettings(){await api('admin/settings',{maxMult:$('smax').value,edge:$('sedge').value,botsEnabled:$('sbots')?.checked,depositBonusPct:$('sbonus')?.value,startCoins:0,notify:false});toast('ذخیره شد');poll()}
+async function adminSaveBanner(){
+  await api('admin/banner',{
+    b1Title:$('bn1Title')?.value||'',
+    b1Text:$('bn1Text')?.value||'',
+    b2Title:$('bn2Title')?.value||'',
+    b2Text:$('bn2Text')?.value||''
+  });
+  toast('متن بنر ذخیره شد');
+  loadAdmin();
+  poll();
+}
 async function adminSaveDepositBonus(){const pct=Number($('sbonus')?.value||0);await api('admin/settings',{depositBonusPct:pct,notify:true});toast(pct>0?`بونوس ${pct}% فعال و اطلاع‌رسانی شد`:'بونوس واریز غیرفعال شد');loadAdmin();poll()}
 async function adminAddMission(){const title=$('mTitle')?.value.trim(),type=$('mType')?.value,target=Number($('mTarget')?.value||1),reward=Number($('mReward')?.value||0.01);if(!title)return toast('عنوان ماموریت را وارد کنید');await api('admin/mission_add',{title,type,target,reward});if($('mTitle'))$('mTitle').value='';toast('ماموریت اضافه شد');loadAdmin();poll()}
 async function adminRemoveMission(id){await api('admin/mission_remove',{id});toast('ماموریت حذف شد');loadAdmin();poll()}
@@ -753,7 +777,12 @@ function filterUsers(){const q=$('asr').value.trim().toLowerCase().replace(/^@/,
 async function adminDm(){const r=await api('admin/dm',{id:$('aid').value,text:$('adm').value});toast(r.ok?'ارسال شد':'ارسال نشد')}
 async function adminBc(){const r=await api('admin/broadcast',{text:$('abc').value});toast('ارسال شد: '+r.sent)}
 
-async function poll(){try{const d=await api('state');st=d;syncT=Date.now();setUser(d.user);renderCrash();syncGames(d);if(scr==='arena'||!poll.a){renderArena();poll.a=1}}catch{}}
+function renderBanners(b){
+  if(!Array.isArray(b))return;
+  if(b[0]){if($('bnTitle0'))$('bnTitle0').textContent=b[0].title||'';if($('bnText0'))$('bnText0').textContent=b[0].text||'';}
+  if(b[1]){if($('bnTitle1'))$('bnTitle1').textContent=b[1].title||'';if($('bnText1'))$('bnText1').textContent=b[1].text||'';}
+}
+async function poll(){try{const d=await api('state');st=d;syncT=Date.now();setUser(d.user);renderBanners(d.banners);renderCrash();syncGames(d);if(scr==='arena'||!poll.a){renderArena();poll.a=1}}catch{}}
 api('me').then(d=>{if(d&&d.user)setUser(d.user);botUsername=cleanBotName(d.botUsername||'');$('botun').textContent='@'+(botUsername||'—');updateRefLink();initTonConnect()}).catch(()=>{});
 poll();setInterval(poll,400);setInterval(()=>{if(st&&scr==='arena')renderArena()},250);
 </script>
