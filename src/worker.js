@@ -388,59 +388,6 @@ export class Game {
     return granted;
   }
 
-  resetUserDataForSoftReset(u) {
-    u.coins = 0;
-    u.xp = 0;
-    u.wagered = 0;
-    u.won = 0;
-    u.wins = 0;
-    u.games = 0;
-    u.bestMult = 0;
-    u.lastWheel = 0;
-    u.lastTag = 0;
-    u.txs = [];
-    u.gameLogs = [];
-    u.supportMsgs = [];
-    u.refEarned = 0;
-    u.streak = 0;
-    u.bestStreak = 0;
-    u.arenaEntries = 0;
-    u.highMultStreak = 0;
-    u.claimedMissions = [];
-    u.wheelShares = 0;
-    u.mines = null;
-    this.touch(u);
-  }
-
-  resetAllPlayersAndHistory() {
-    for (const u of Object.values(this.users || {})) {
-      this.resetUserDataForSoftReset(u);
-    }
-    this.meta.withdrawals = [];
-    this.meta.deposits = [];
-    this.meta.usedTonTxs = [];
-    this.meta.tonOrders = [];
-    this.meta.history = [];
-    this.meta.promoPool = 0;
-    this.meta.tonDeposit = { address: '', memo: '' };
-    if (this.meta.arena) {
-      this.meta.arena.players = [];
-      this.meta.arena.endAt = 0;
-      this.meta.arena.last = null;
-    }
-    if (this.meta.crash) {
-      this.meta.crash.bets = {};
-      if (this.meta.crash.phase === 'run' || this.meta.crash.phase === 'crashed') {
-        this.meta.crash.phase = 'bet';
-        this.meta.crash.betEnd = Date.now() + BET_MS;
-        this.meta.crash.startAt = 0;
-        this.meta.crash.crashAt = 0;
-        this.meta.crash.endAt = 0;
-      }
-    }
-    this.saveMeta();
-  }
-
   auditUser(u) {
     let tonDeposits = 0;
     let adminAdjustments = 0;
@@ -1869,7 +1816,7 @@ export class Game {
         const address = String(body.address || '').trim();
         const rawMemo = body.memo === undefined || body.memo === null ? '' : String(body.memo).trim();
         const memo = /^(بدون|ندارد|none|null|-)$/i.test(rawMemo) ? '' : rawMemo;
-        if (address && address.length < 10) return bad('آدرس TON معتبر وارد کنید');
+        if (!address || address.length < 10) return bad('آدرس TON معتبر وارد کنید');
         this.meta.tonDeposit = { address, memo };
         this.saveMeta();
         return json(200, { ok: true, tonDeposit: this.meta.tonDeposit });
@@ -2047,15 +1994,6 @@ export class Game {
           }
         }
         return json(200, { ok: true, settings: S, promoPool: this.meta.promoPool });
-      }
-
-      case 'POST /api/admin/reset_all': {
-        this.resetAllPlayersAndHistory();
-        return json(200, {
-          ok: true,
-          tonDeposit: this.meta.tonDeposit,
-          usersCount: Object.keys(this.users || {}).length
-        });
       }
 
       case 'POST /api/admin/queue': {
