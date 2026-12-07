@@ -1282,13 +1282,23 @@ export class Game {
         order.completedAt = now;
 
         const creditedTon = r4(order.tonAmount);
+        const bonusPct = Math.max(0, Math.min(100, Number(this.meta.settings?.depositBonusPct || 0)));
+        const bonusTon = bonusPct > 0 ? r4(creditedTon * (bonusPct / 100)) : 0;
+        const totalCredited = r4(creditedTon + bonusTon);
+
         this.applyBalance(u, creditedTon, 'ton_deposit', `شارژ تاییدشده با Tonkeeper (+${fmtTon(creditedTon)} TON)`);
+        if (bonusTon > 0) {
+          this.applyBalance(u, bonusTon, 'deposit_bonus', `بونوس ${bonusPct}٪ واریز (+${fmtTon(bonusTon)} TON)`);
+        }
+
         this.meta.deposits.unshift({
           id: 'dep_' + now + '_' + Math.random().toString(36).slice(2, 6),
           uid: u.id,
           name: u.name,
           username: u.username || '',
           amount: creditedTon,
+          bonusTon,
+          bonusPct,
           txHash: check.txHash,
           memo: order.fullMemo || '',
           senderAddress: check.sender || order.senderAddress || '',
@@ -1299,18 +1309,22 @@ export class Game {
         this.touch(u);
         this.saveMeta();
 
+        const userMsg = bonusTon > 0
+          ? `💎 واریز ${fmtTon(creditedTon)} TON با موفقیت تایید شد!\n🎁 بونوس ${bonusPct}٪ واریز: +${fmtTon(bonusTon)} TON\n💰 مجموع دریافتی: +${fmtTon(totalCredited)} TON\nموجودی فعلی شما: ${fmtTon(u.coins)} TON`
+          : `💎 واریز ${fmtTon(creditedTon)} TON با موفقیت در بلاک‌چین تایید شد!\nموجودی فعلی شما: ${fmtTon(u.coins)} TON`;
+
         await this.tg('sendMessage', {
           chat_id: u.id,
-          text: `💎 واریز ${fmtTon(creditedTon)} TON با موفقیت در بلاک‌چین تایید شد!\nموجودی فعلی شما: ${fmtTon(u.coins)} TON`
+          text: userMsg
         });
         if (this.env.ADMIN_ID) {
           await this.tg('sendMessage', {
             chat_id: String(this.env.ADMIN_ID),
-            text: `💎 واریز تاییدشده Tonkeeper:\nکاربر: ${u.name} (${u.id})\nمبلغ: ${fmtTon(creditedTon)} TON\nممو: ${order.fullMemo}`
+            text: `💎 واریز تاییدشده Tonkeeper:\nکاربر: ${u.name} (${u.id})\nمبلغ اصلی: ${fmtTon(creditedTon)} TON${bonusTon > 0 ? `\nبونوس (${bonusPct}٪): +${fmtTon(bonusTon)} TON` : ''}\nممو: ${order.fullMemo}`
           });
         }
 
-        return json(200, { ok: true, tonPaid: creditedTon, coins: u.coins });
+        return json(200, { ok: true, tonPaid: creditedTon, bonusTon, totalCredited, coins: u.coins });
       }
 
       case 'POST /api/withdraw': {
@@ -1722,14 +1736,30 @@ export class Game {
         return json(200, { ok: true });
       }
 
-      case 'POST /api/admin/settings':
+      case 'POST /api/admin/settings': {
+        const prevBonusPct = Number(S.depositBonusPct || 0);
         if (body.maxMult >= 1.1) S.maxMult = Math.min(1000, Number(body.maxMult));
         if (body.edge >= 0.01 && body.edge <= 0.10) S.edge = Number(body.edge);
         if (body.botsEnabled !== undefined) S.botsEnabled = !!body.botsEnabled;
+        if (body.depositBonusPct !== undefined) {
+          S.depositBonusPct = Math.max(0, Math.min(100, Number(body.depositBonusPct || 0)));
+        }
         S.startCoins = 0;
         if (body.promoPool !== undefined && Number(body.promoPool) >= 0) this.meta.promoPool = r4(Number(body.promoPool));
         this.saveMeta();
+
+        const newBonusPct = Number(S.depositBonusPct || 0);
+        if (body.notify !== false && newBonusPct !== prevBonusPct && newBonusPct > 0) {
+          const targets = Object.values(this.users).filter(x => !x.banned && x.id);
+          for (const target of targets) {
+            await this.tg('sendMessage', {
+              chat_id: target.id,
+              text: `🎁 بونوس ویژه واریز فعال شد!\nاز این لحظه روی هر واریز TON، ${newBonusPct}٪ بونوس اضافی دریافت خواهید کرد.`
+            });
+          }
+        }
         return json(200, { ok: true, settings: S, promoPool: this.meta.promoPool });
+      }
 
       case 'POST /api/admin/queue': {
         if (!Array.isArray(S.queue)) S.queue = [];
