@@ -1048,7 +1048,8 @@ export class Game {
     const bad = (m) => json(400, { error: m });
     if (key.includes('/api/admin/') && !isAdmin) return json(403, { error: 'forbidden' });
 
-    switch (key) {
+    const normKey = `${req.method} ${url.pathname.replace(/\/+$/, '')}`;
+    switch (normKey) {
       case 'GET /api/me': {
         const rawBot = String(this.env.BOT_USERNAME || '').trim().replace(/^@+/, '');
         return json(200, { user: this.pub(u), botUsername: rawBot });

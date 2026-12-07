@@ -764,9 +764,13 @@ async function adminSaveBanner(){
     b2Title:$('bn2Title')?.value||'',
     b2Text:$('bn2Text')?.value||''
   });
+  renderBanners([
+    { title:$('bn1Title')?.value||'', text:$('bn1Text')?.value||'' },
+    { title:$('bn2Title')?.value||'', text:$('bn2Text')?.value||'' }
+  ]);
   toast('متن بنر ذخیره شد');
-  loadAdmin();
-  poll();
+  await loadAdmin();
+  await poll();
 }
 async function adminSaveDepositBonus(){const pct=Number($('sbonus')?.value||0);await api('admin/settings',{depositBonusPct:pct,notify:true});toast(pct>0?`بونوس ${pct}% فعال و اطلاع‌رسانی شد`:'بونوس واریز غیرفعال شد');loadAdmin();poll()}
 async function adminAddMission(){const title=$('mTitle')?.value.trim(),type=$('mType')?.value,target=Number($('mTarget')?.value||1),reward=Number($('mReward')?.value||0.01);if(!title)return toast('عنوان ماموریت را وارد کنید');await api('admin/mission_add',{title,type,target,reward});if($('mTitle'))$('mTitle').value='';toast('ماموریت اضافه شد');loadAdmin();poll()}
