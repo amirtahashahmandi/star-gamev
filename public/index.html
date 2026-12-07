@@ -320,10 +320,23 @@ input:focus{border-color:var(--acc2)}
       <button class="g" style="width:100%;margin-bottom:10px" onclick="adminAddMission()">➕ افزودن ماموریت</button>
       <div id="adminMissionsList"></div>
     </div>
-    <div class="glass card"><h3>⚙️ تنظیمات بازی و کاربران خودکار</h3>
+    <div class="glass card"><h3>⚙️ تنظیمات بازی و کاربران فیک (خودکار)</h3>
       <div class="row" style="margin-bottom:8px"><input id="smax" type="number" step="1" min="2" max="1000" placeholder="حداکثر ضریب (تا 1000)"><input id="sedge" type="number" step="0.01" min="0.01" max="0.10" placeholder="سهم خانه (0.01 تا 0.10)"></div>
-      <label style="display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:13px;cursor:pointer"><input type="checkbox" id="sbots" checked style="width:auto;box-shadow:none"> فعال‌سازی کاربران خودکار (شرط بین 0.01 تا 0.5 TON)</label>
-      <button style="width:100%" onclick="adminSettings()">ذخیره تنظیمات</button></div>
+      <label style="display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:13px;cursor:pointer"><input type="checkbox" id="sbots" checked style="width:auto;box-shadow:none"> فعال‌سازی کاربران فیک در کرش و آرنا</label>
+      <div class="mut" style="margin-bottom:4px">تعداد کاربران فیک در هر دور (حداقل / حداکثر در کرش و سقف آرنا):</div>
+      <div class="row" style="margin-bottom:8px">
+        <input id="sbotsMinCnt" type="number" step="1" min="0" max="30" placeholder="حداقل تعداد (مثلاً 3)">
+        <input id="sbotsMaxCnt" type="number" step="1" min="0" max="30" placeholder="حداکثر تعداد (مثلاً 8)">
+        <input id="sbotsArenaMax" type="number" step="1" min="0" max="10" placeholder="سقف آرنا (مثلاً 3)">
+      </div>
+      <div class="mut" style="margin-bottom:4px">مقدار شرط کاربران فیک (TON):</div>
+      <div class="row" style="margin-bottom:8px">
+        <input id="sbotsMinAmt" type="number" step="0.01" min="0.01" max="50" placeholder="حداقل مبلغ (مثلاً 0.01)">
+        <input id="sbotsMaxAmt" type="number" step="0.01" min="0.01" max="50" placeholder="حداکثر مبلغ (مثلاً 0.5)">
+      </div>
+      <div class="mut" style="margin-bottom:4px">اسم‌های کاربران فیک (با ویرگول انگلیسی/فارسی یا خط جدید جدا کنید):</div>
+      <textarea id="sbotsNames" rows="3" placeholder="امیررضا، سارا، محمد، نیما، علیرضا، پارسا، کیان، سینا، آرمان، درسا" style="font:inherit;width:100%;padding:10px;border-radius:15px;border:1px solid var(--line);background:#0a0820;color:var(--tx);outline:none;margin-bottom:10px;resize:vertical"></textarea>
+      <button style="width:100%" onclick="adminSettings()">ذخیره تنظیمات بازی و کاربران فیک</button></div>
     <div class="glass card"><h3>✉️ پیام مستقیم به کاربر</h3><input id="adm" placeholder="متن پیام (به آیدی بالا ارسال می‌شود)"><button style="width:100%;margin-top:8px" onclick="adminDm()">ارسال</button></div>
     <div class="glass card"><h3>📣 پیام همگانی</h3><input id="abc" placeholder="متن پیام"><button style="width:100%;margin-top:8px" onclick="adminBc()">ارسال</button></div>
     <div class="glass card"><h3>کاربران و زیرمجموعه‌ها</h3><input id="asr" placeholder="جستجو: نام، یوزرنیم یا آیدی" oninput="filterUsers()" style="margin-bottom:8px"><div id="ausers"></div><div id="auserDetail" style="margin-top:10px"></div></div>
@@ -786,6 +799,13 @@ async function loadAdmin(){
   const d=await api('admin/users');const s=d.settings;
   $('smax').value=s.maxMult;$('sedge').value=s.edge;
   if($('sbots'))$('sbots').checked=(s.botsEnabled!==false);
+  const bc=s.botsConfig||{};
+  if($('sbotsMinCnt'))$('sbotsMinCnt').value=bc.minCount??3;
+  if($('sbotsMaxCnt'))$('sbotsMaxCnt').value=bc.maxCount??8;
+  if($('sbotsArenaMax'))$('sbotsArenaMax').value=bc.arenaMax??3;
+  if($('sbotsMinAmt'))$('sbotsMinAmt').value=bc.minAmount??0.01;
+  if($('sbotsMaxAmt'))$('sbotsMaxAmt').value=bc.maxAmount??0.5;
+  if($('sbotsNames'))$('sbotsNames').value=Array.isArray(bc.names)?bc.names.join('، '):'';
   if($('sbonus'))$('sbonus').value=Number(s.depositBonusPct||0);
   if($('adminMissionsList')){
     const mc=d.missionsConfig||[];
@@ -828,10 +848,41 @@ async function adminBulkCoins(){const amt=Number($('aamt').value);if(!amt)return
 async function adminAddQueue(inpId){const v=Number($(inpId).value);if(!(v>=1&&v<=1000))return toast('ضریب بین 1 تا 1000 وارد کنید');const r=await api('admin/queue',{value:v});$(inpId).value='';renderQueueChips('aqlist',r.queue);renderQueueChips('cqlist',r.queue);toast('به صف اضافه شد');poll()}
 async function adminRemoveQueue(idx){const r=await api('admin/queue',{removeIdx:idx});renderQueueChips('aqlist',r.queue);renderQueueChips('cqlist',r.queue);poll()}
 async function adminClearQueue(){const r=await api('admin/queue',{clear:true});renderQueueChips('aqlist',r.queue);renderQueueChips('cqlist',r.queue);toast('صف پاک شد');poll()}
-async function adminSaveTonConfig(){await api('admin/ton_config',{address:$('atonaddr').value,memo:$('atonmemo').value});toast('آدرس واریز ذخیره شد');loadAdmin();poll()}
+async function adminSaveTonConfig(){
+  const addr=String($('atonaddr')?.value||'').trim();
+  const rawMemo=String($('atonmemo')?.value||'').trim();
+  const memo=/^(بدون|ندارد|none|null|-)$/i.test(rawMemo)?'':rawMemo;
+  if($('atonmemo'))$('atonmemo').value=memo;
+  const r=await api('admin/ton_config',{address:addr,memo});
+  if(r&&r.tonDeposit){
+    if($('tonAddrDisp'))$('tonAddrDisp').textContent=r.tonDeposit.address;
+    const mVal=String(r.tonDeposit.memo||'').trim();
+    if($('tonMemoDisp'))$('tonMemoDisp').textContent=mVal||'ندارد';
+    if($('tonMemoRow'))$('tonMemoRow').style.display=mVal?'block':'none';
+  }
+  toast(memo?'آدرس و ممو ذخیره شد':'آدرس بدون ممو ذخیره شد');
+  await loadAdmin();
+  await poll();
+}
 async function adminHist(){const u=AU.find(x=>x.id===$('aid').value||('@'+x.username)===$('aid').value);if(!u)return toast('کاربر را انتخاب کنید');$('ltitle').textContent='📜 '+u.name;$('lbody').innerHTML=ledgerHtml(u.txs||[]);openScr('ledger')}
 async function adminBan(b){await api('admin/ban',{id:$('aid').value,banned:b});toast('انجام شد');loadAdmin()}
-async function adminSettings(){await api('admin/settings',{maxMult:$('smax').value,edge:$('sedge').value,botsEnabled:$('sbots')?.checked,depositBonusPct:$('sbonus')?.value,startCoins:0,notify:false});toast('ذخیره شد');poll()}
+async function adminSettings(){
+  const rawNames=String($('sbotsNames')?.value||'');
+  const names=rawNames.split(/[,،
+]+/).map(x=>x.trim()).filter(Boolean);
+  const botsConfig={
+    names,
+    minCount:Number($('sbotsMinCnt')?.value??3),
+    maxCount:Number($('sbotsMaxCnt')?.value??8),
+    arenaMax:Number($('sbotsArenaMax')?.value??3),
+    minAmount:Number($('sbotsMinAmt')?.value??0.01),
+    maxAmount:Number($('sbotsMaxAmt')?.value??0.5)
+  };
+  await api('admin/settings',{maxMult:$('smax').value,edge:$('sedge').value,botsEnabled:$('sbots')?.checked,botsConfig,depositBonusPct:$('sbonus')?.value,startCoins:0,notify:false});
+  toast('تنظیمات بازی و کاربران فیک ذخیره شد');
+  await loadAdmin();
+  await poll();
+}
 async function adminSaveBanner(){
   await api('admin/banner',{
     b1Title:$('bn1Title')?.value||'',

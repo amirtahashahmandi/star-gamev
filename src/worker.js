@@ -34,6 +34,25 @@ const STREAK_MILESTONE = 3, STREAK_REWARD = 0.015;
 const DEFAULT_TON_DEPOSIT_ADDR = 'EQBmLDcxBiP21Vn4Jet3Th-DWyNl8JVmsbdAi8FvxHT38aiu';
 const DEFAULT_TON_DEPOSIT_MEMO = '398101056984149';
 
+const DEFAULT_BOT_NAMES = [
+  'امیررضا', 'سارا', 'محمد', 'نیما', 'علیرضا',
+  'پارسا', 'کیان', 'سینا', 'آرمان', 'درسا'
+];
+
+function normalizeBotsConfig(raw) {
+  const cfg = raw && typeof raw === 'object' ? raw : {};
+  const names = Array.isArray(cfg.names)
+    ? cfg.names.map(x => String(x || '').trim()).filter(Boolean).slice(0, 50)
+    : [...DEFAULT_BOT_NAMES];
+  const finalNames = names.length ? names : [...DEFAULT_BOT_NAMES];
+  const minCount = Math.max(0, Math.min(30, Math.floor(Number(cfg.minCount ?? 3))));
+  const maxCount = Math.max(minCount, Math.min(30, Math.floor(Number(cfg.maxCount ?? 8))));
+  const arenaMax = Math.max(0, Math.min(10, Math.floor(Number(cfg.arenaMax ?? 3))));
+  const minAmount = Math.max(0.01, Math.min(50, r4(Number(cfg.minAmount ?? 0.01))));
+  const maxAmount = Math.max(minAmount, Math.min(50, r4(Number(cfg.maxAmount ?? 0.5))));
+  return { names: finalNames, minCount, maxCount, arenaMax, minAmount, maxAmount };
+}
+
 function defaultMissionsConfig() {
   return [
     {
@@ -191,12 +210,13 @@ export class Game {
     if (this.meta.settings.botsEnabled === undefined) {
       this.meta.settings.botsEnabled = true;
     }
+    this.meta.settings.botsConfig = normalizeBotsConfig(this.meta.settings.botsConfig);
     if (!Array.isArray(this.meta.settings.queue)) {
       this.meta.settings.queue = [];
     }
     if (!this.meta.tonDeposit || !this.meta.tonDeposit.address) {
-      this.meta.tonDeposit = { address: DEFAULT_TON_DEPOSIT_ADDR, memo: DEFAULT_TON_DEPOSIT_MEMO };
-    } else if (this.meta.tonDeposit.memo === undefined) {
+      this.meta.tonDeposit = { address: DEFAULT_TON_DEPOSIT_ADDR, memo: '' };
+    } else if (this.meta.tonDeposit.memo === undefined || this.meta.tonDeposit.memo === null) {
       this.meta.tonDeposit.memo = '';
     }
     if (!Array.isArray(this.meta.banners) || this.meta.banners.length < 2) {
@@ -474,7 +494,7 @@ export class Game {
     const headers = { accept: 'application/json' };
     if (this.env.TONCENTER_API_KEY) headers['X-API-Key'] = this.env.TONCENTER_API_KEY;
     const depAddr = this.meta.tonDeposit?.address || DEFAULT_TON_DEPOSIT_ADDR;
-    const expectedMemo = String(this.meta.tonDeposit?.memo || DEFAULT_TON_DEPOSIT_MEMO).trim();
+    const expectedMemo = String(this.meta.tonDeposit?.memo ?? '').trim();
     const apiUrl = `https://toncenter.com/api/v2/getTransactions?address=${encodeURIComponent(depAddr)}&limit=35&archival=false`;
     const res = await fetch(apiUrl, { headers });
     if (!res.ok) return { ok: false, reason: 'خطا در ارتباط با شبکه TON برای استعلام تراکنش' };
@@ -716,34 +736,28 @@ export class Game {
     const now = Date.now();
     const c = this.meta.crash;
     const a = this.meta.arena;
-    const FAKE_PLAYERS = [
-      { id: 'u_90101', name: 'امیررضا' },
-      { id: 'u_90102', name: 'سارا' },
-      { id: 'u_90103', name: 'محمد' },
-      { id: 'u_90104', name: 'نیما' },
-      { id: 'u_90105', name: 'علیرضا' },
-      { id: 'u_90106', name: 'پارسا' },
-      { id: 'u_90107', name: 'کیان' },
-      { id: 'u_90108', name: 'سینا' },
-      { id: 'u_90109', name: 'آرمان' },
-      { id: 'u_90110', name: 'درسا' }
-    ];
+    const cfg = normalizeBotsConfig(this.meta.settings.botsConfig);
+    this.meta.settings.botsConfig = cfg;
+    const FAKE_PLAYERS = cfg.names.map((nm, idx) => ({ id: `u_90${101 + idx}`, name: nm }));
 
     if (!this.botState) this.botState = { lastCrashId: 0, lastArenaAt: 0 };
 
-    // Crash: pick a random subset from the 10 players during betting phase
-    const hasFakeInRound = Object.keys(c.bets || {}).some(k => FAKE_PLAYERS.some(fp => fp.id === k));
-    if (c && c.phase === 'bet' && !hasFakeInRound) {
+    // Crash: pick a random subset from configured fake players during betting phase
+    const hasFakeInRound = Object.keys(c.bets || {}).some(k => k.startsWith('u_90'));
+    if (c && c.phase === 'bet' && !hasFakeInRound && cfg.maxCount > 0) {
       this.botState.lastCrashId = c.id;
       const shuffled = [...FAKE_PLAYERS].sort(() => rnd() - 0.5);
-      const count = 3 + Math.floor(rnd() * 6); // 3 to 8 players per round
+      const span = Math.max(0, cfg.maxCount - cfg.minCount);
+      const rawCount = cfg.minCount + Math.floor(rnd() * (span + 1));
+      const count = Math.min(shuffled.length, rawCount);
       for (let i = 0; i < count; i++) {
         const fp = shuffled[i];
-        const amt = Math.round((0.01 + rnd() * 0.49) * 100) / 100;
+        const amt = Math.round((cfg.minAmount + rnd() * Math.max(0, cfg.maxAmount - cfg.minAmount)) * 100) / 100;
+        const finalAmt = Math.max(MIN_BET, amt);
         const cashAt = Math.round((1.15 + rnd() * 3.85) * 100) / 100;
         c.bets[fp.id] = {
           a: {
-            amount: amt,
+            amount: finalAmt,
             shield: false,
             shieldFee: 0,
             auto: cashAt,
@@ -762,8 +776,8 @@ export class Game {
     if (c && c.phase === 'run') {
       const m = this.crashMult(now);
       let changed = false;
-      for (const fp of FAKE_PLAYERS) {
-        const entry = c.bets[fp.id];
+      for (const [uid, entry] of Object.entries(c.bets || {})) {
+        if (!uid.startsWith('u_90')) continue;
         if (!entry || !entry.a || entry.a.cashed || entry.a.lost) continue;
         const target = Number(entry.a.cashTarget || entry.a.auto || 1.5);
         if (m >= target) {
@@ -775,13 +789,14 @@ export class Game {
       if (changed) this.saveMeta();
     }
 
-    // Arena players (from the same pool, up to 2-3)
-    if (a && Array.isArray(a.players) && a.players.length < 3 && now - this.botState.lastArenaAt > 6000) {
+    // Arena players (from the same pool, up to cfg.arenaMax)
+    const curFakeInArena = (a && Array.isArray(a.players)) ? a.players.filter(p => String(p.id).startsWith('u_90')).length : 0;
+    if (a && Array.isArray(a.players) && curFakeInArena < cfg.arenaMax && now - this.botState.lastArenaAt > 6000) {
       if (!a.endAt || a.endAt - now > 2500) {
         this.botState.lastArenaAt = now;
         const fp = FAKE_PLAYERS[Math.floor(rnd() * FAKE_PLAYERS.length)];
-        if (!a.players.some(p => p.id === fp.id)) {
-          const amt = Math.round((0.01 + rnd() * 0.49) * 100) / 100;
+        if (fp && !a.players.some(p => p.id === fp.id)) {
+          const amt = Math.max(MIN_BET, Math.round((cfg.minAmount + rnd() * Math.max(0, cfg.maxAmount - cfg.minAmount)) * 100) / 100);
           a.players.push({ id: fp.id, name: fp.name, amount: amt });
           if (a.players.length >= 2 && !a.endAt) {
             a.endAt = now + ARENA_WAIT;
@@ -1281,9 +1296,7 @@ export class Game {
           return bad(`حداقل مبلغ واریز ${fmtTon(MIN_DEP)} TON و حداکثر ${fmtTon(MAX_BET)} TON است`);
         }
         const depAddr = this.meta.tonDeposit?.address || DEFAULT_TON_DEPOSIT_ADDR;
-        const fullMemo = this.meta.tonDeposit && Object.prototype.hasOwnProperty.call(this.meta.tonDeposit, 'memo')
-          ? String(this.meta.tonDeposit.memo || '').trim()
-          : DEFAULT_TON_DEPOSIT_MEMO;
+        const fullMemo = String(this.meta.tonDeposit?.memo ?? '').trim();
         let nanoAmount;
         do { nanoAmount = String(Math.round(tonAmount * 1e9) + 1 + Math.floor(rnd() * 99999)); }
         while (this.meta.tonOrders.some(o => o.nanoAmount === nanoAmount && o.status === 'pending'));
@@ -1704,7 +1717,8 @@ export class Game {
 
       case 'POST /api/admin/ton_config': {
         const address = String(body.address || '').trim();
-        const memo = String(body.memo || '').trim();
+        const rawMemo = body.memo === undefined || body.memo === null ? '' : String(body.memo).trim();
+        const memo = /^(بدون|ندارد|none|null|-)$/i.test(rawMemo) ? '' : rawMemo;
         if (!address || address.length < 10) return bad('آدرس TON معتبر وارد کنید');
         this.meta.tonDeposit = { address, memo };
         this.saveMeta();
@@ -1856,6 +1870,9 @@ export class Game {
         if (body.maxMult >= 1.1) S.maxMult = Math.min(1000, Number(body.maxMult));
         if (body.edge >= 0.01 && body.edge <= 0.10) S.edge = Number(body.edge);
         if (body.botsEnabled !== undefined) S.botsEnabled = !!body.botsEnabled;
+        if (body.botsConfig !== undefined) {
+          S.botsConfig = normalizeBotsConfig(body.botsConfig);
+        }
         if (body.depositBonusPct !== undefined) {
           S.depositBonusPct = Math.max(0, Math.min(100, Number(body.depositBonusPct || 0)));
         }
