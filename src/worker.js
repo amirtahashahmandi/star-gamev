@@ -7,6 +7,27 @@ const FEE = 0.05, ARENA_WAIT = 20000, ARENA_MAX = 50;
 const MIN_BET = 0.01;
 const MAX_BET = 50;
 
+// House edge is the only advantage the house has. Every outcome comes from the secure random generator.
+const CRASH_EDGE = 0.04, GAME_EDGE = 0.04, MINES_CAP = 25;
+const MINES_CHOICES = [1, 3, 5, 10];
+// 8 rows, about 96% return to player on every risk level
+const PLINKO = {
+  low: [5.6, 2, 1.1, 0.95, 0.5, 0.95, 1.1, 2, 5.6],
+  mid: [12, 3, 1.2, 0.7, 0.4, 0.7, 1.2, 3, 12],
+  high: [25, 4, 1.5, 0.3, 0.2, 0.3, 1.5, 4, 25]
+};
+// daily wheel: [prize, probability]
+const WHEEL = [[0.01, 0.70], [0.02, 0.22], [0.03, 0.08]];
+const rnd = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
+
+function minesMult(mines, opened) {
+  if (!opened) return 1;
+  let m = 1 - GAME_EDGE;
+  for (let i = 0; i < opened; i++) m *= (25 - i) / (25 - mines - i);
+  return Math.floor(m * 100 + 1e-9) / 100;
+}
+const minesView = g => g ? { amount: g.amount, mines: g.mines, open: g.open, mult: minesMult(g.mines, g.open.length), next: minesMult(g.mines, g.open.length + 1) } : null;
+
 const SHIELD_RATE = 0.15, SHIELD_MAX_MULT = 1.15, SHIELD_REFUND = 0.50;
 const STREAK_MILESTONE = 3, STREAK_REWARD = 0.015;
 
@@ -150,7 +171,7 @@ export class Game {
   async load() {
     const s = this.state.storage;
     this.meta = (await s.get('meta')) || {
-      settings: { minMult: 1.0, maxMult: 25, edge: 0.14, greed: 0.72, queue: [], startCoins: 0 },
+      settings: { maxMult: 25, edge: CRASH_EDGE, startCoins: 0 },
       tonDeposit: { address: DEFAULT_TON_DEPOSIT_ADDR, memo: DEFAULT_TON_DEPOSIT_MEMO },
       missionsConfig: defaultMissionsConfig(),
       promoPool: 1.0,
@@ -163,7 +184,15 @@ export class Game {
       tonOrders: []
     };
     this.meta.settings.startCoins = 0;
-    if (this.meta.settings.greed === undefined) this.meta.settings.greed = 0.72;
+    // one-time migration to fair crash: drop the manual queue and the old tuning values
+    if (!this.meta.fairV) {
+      this.meta.settings.edge = CRASH_EDGE;
+      delete this.meta.settings.queue;
+      delete this.meta.settings.greed;
+      delete this.meta.settings.minMult;
+      this.meta.fairV = 1;
+      this.dirtyOnLoad = true;
+    }
     if (!this.meta.tonDeposit || !this.meta.tonDeposit.address) {
       this.meta.tonDeposit = { address: DEFAULT_TON_DEPOSIT_ADDR, memo: DEFAULT_TON_DEPOSIT_MEMO };
     }
@@ -176,10 +205,9 @@ export class Game {
     if (!Array.isArray(this.meta.usedTonTxs)) this.meta.usedTonTxs = [];
     if (!Array.isArray(this.meta.tonOrders)) this.meta.tonOrders = [];
     if (!this.meta.crash) {
-      this.meta.crash = { phase: 'bet', id: 1, betEnd: Date.now() + BET_MS, startAt: 0, crashAt: 0, endAt: 0, bets: {}, bots: [] };
-      this.spawnCrashBots(this.meta.crash);
+      this.meta.crash = { phase: 'bet', id: 1, betEnd: Date.now() + BET_MS, startAt: 0, crashAt: 0, endAt: 0, bets: {} };
     }
-    if (!Array.isArray(this.meta.crash.bots)) this.meta.crash.bots = [];
+    delete this.meta.crash.bots;
 
     if (!this.meta.arena || !Array.isArray(this.meta.arena.players)) {
       this.meta.arena = { players: [], endAt: 0, last: null };
@@ -224,11 +252,11 @@ export class Game {
       }
       if (rebuilt.length) {
         this.meta.deposits = rebuilt.sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 200);
-        this.saveMeta();
+        this.dirtyOnLoad = true;
       }
     }
 
-    this.dU = new Set(); this.dM = false;
+    this.dU = new Set(); this.dM = !!this.dirtyOnLoad;
   }
   touch(u) { this.dU.add(u.id); }
   saveMeta() { this.dM = true; }
@@ -446,8 +474,9 @@ export class Game {
       return { ok: false, reason: 'پاسخ نامعتبر از شبکه TON' };
     }
 
-    const minNano = BigInt(Math.floor(Number(order.tonAmount) * 1e9 * 0.985));
-    const minUtime = Math.floor((order.created - 120000) / 1000);
+    if (!order.unique) return { ok: false, reason: 'این سفارش قدیمی است؛ اگر واریز کرده‌اید به پشتیبانی پیام دهید' };
+    const exactNano = BigInt(order.nanoAmount);
+    const minUtime = Math.floor((order.created - 15000) / 1000);
 
     for (const tx of data.result) {
       const txHash = tx?.transaction_id?.hash;
@@ -458,12 +487,11 @@ export class Game {
       const inMsg = tx.in_msg;
       if (!inMsg || !inMsg.value) continue;
       const valNano = BigInt(String(inMsg.value));
-      if (valNano < minNano) continue;
+      if (valNano !== exactNano) continue;
 
       const msgText = String(inMsg.message || '').trim();
       const matchedMemo = msgText === expectedMemo;
-      const matchedSender = order.senderAddress && inMsg.source && String(inMsg.source).includes(order.senderAddress.slice(2, 20));
-      if (!matchedMemo && !matchedSender) continue;
+      if (!matchedMemo) continue;
 
       return {
         ok: true,
@@ -579,35 +607,19 @@ export class Game {
     } catch { return null; }
   }
 
-  nextCrashPoint() {
+  crashSettings() {
     const s = this.meta.settings;
-    if (s.queue.length) { const v = s.queue.shift(); this.saveMeta(); return v; }
-    const greed = Math.max(0, Math.min(1, Number(s.greed ?? 0.72)));
-    const edge = Math.max(0.02, Math.min(0.35, Number(s.edge ?? 0.14)));
-    // الگوریتم ضد-سود سنگین و طمع‌دهنده:
-    // اکثر راندها تا محدوده 1.45x - 2.35x بالا می‌روند تا بازیکن وسوسه شود بماند، اما درست قبل از 2x-2.5x می‌سوزد
-    // هر چند دست یک‌بار یک ضریب وسوسه‌انگیز (3.5x تا 6.5x) می‌دهد تا طمع نگه دارد، و ضریب‌های خیلی بالا به‌شدت نادرند
-    const r = Math.random();
-    let m;
-    if (r < 0.30) {
-      // ریزش زودهنگام برای جمع‌کردن شرط‌های طمع‌کارانه
-      m = Math.random() < 0.45
-        ? 1.00 + Math.random() * 0.14
-        : 1.15 + Math.random() * 0.28;
-    } else if (r < 0.30 + (1 - 0.30) * (0.76 + greed * 0.14)) {
-      // بازه طمع اصلی: بالا می‌رود ولی اغلب بین 1.45x تا 2.40x متوقف می‌شود
-      m = 1.44 + Math.pow(Math.random(), 1.85) * 1.15;
-    } else if (r < 0.975) {
-      // ضریب وسوسه‌انگیز میانی (طمع‌دهنده برای دست‌های بعدی بدون ضرر سنگین به بانک)
-      m = 2.65 + Math.pow(Math.random(), 2.35) * 3.45;
-    } else {
-      // فقط 2.5% شانس ضریب بالا (6.2x تا 12.5x) تا بانک بازی همیشه در سود بماند
-      m = 6.2 + Math.pow(Math.random(), 3.2) * 6.3;
-    }
-    const maxCap = Math.min(Number(s.maxMult) || 25, 25);
-    const minFloor = Math.max(1.0, Number(s.minMult) || 1.0);
-    m = Math.min(Math.max(m * (1 - edge * 0.35), minFloor), maxCap);
-    return Math.max(1.0, Math.round(m * 100) / 100);
+    return {
+      edge: Math.max(0.01, Math.min(0.10, Number(s.edge ?? CRASH_EDGE))),
+      cap: Math.max(2, Math.min(25, Number(s.maxMult) || 25))
+    };
+  }
+
+  // P(crash >= x) = (1 - edge) / x, so every cash-out target has the same expected return
+  nextCrashPoint() {
+    const { edge, cap } = this.crashSettings();
+    const m = Math.floor((1 - edge) / (1 - rnd()) * 100) / 100;
+    return Math.max(1, Math.min(m, cap));
   }
 
   recordWinStreak(u) {
@@ -668,49 +680,22 @@ export class Game {
     this.touch(u);
   }
 
-  crashMult(now) { const c = this.meta.crash; return Math.exp(GROWTH * Math.max(0, now - c.startAt) / 1000); }
-
-  spawnCrashBots(c) {
-    const names = [
-      'Amir', 'Reza', 'Sina', 'Mahan', 'Parsa', 'Kian', 'Nima', 'Arash', 'Pouya', 'Ali',
-      'Mehdi', 'Hossein', 'Navid', 'Milad', 'Omid', 'Erfan', 'Danial', 'Alireza', 'Saman', 'Matin',
-      'امیر', 'رضا', 'سینا', 'ماهان', 'پارسا', 'کیان', 'نیما', 'آرش', 'پویا', 'علی',
-      'مهدی', 'نوید', 'میلاد', 'امید', 'عرفان', 'دانیال', 'سارا', 'نازنین', 'رویا', 'هستی',
-      'CryptoKing', 'TonHunter', 'Mr_Wolf', 'Sniper021', 'NightRider', 'ViperX', 'GoldStar', 'Shadow77',
-      'Arian', 'Shayan', 'Behnam', 'Farhad', 'Kourosh', 'Taha', 'Matin021', 'TonMaster'
-    ];
-    const pool = [...names].sort(() => Math.random() - 0.5);
-    const count = 3 + Math.floor(Math.random() * 8); // بین 3 تا 10 نفر
-    const now = Date.now();
-    const betWindow = Math.max(1200, (c.betEnd || (now + BET_MS)) - now);
-    const bots = [];
-
-    for (let i = 0; i < count; i++) {
-      const baseName = pool[i % pool.length];
-      const rawAmt = 0.01 + Math.pow(Math.random(), 1.65) * 2.49;
-      const amount = Math.max(0.01, Math.min(2.5, Math.round(rawAmt * 100) / 100));
-      const shield = Math.random() < 0.16;
-      const targetMult = Math.round((1.18 + Math.pow(Math.random(), 1.45) * 3.6) * 100) / 100;
-      const joinAt = now + Math.floor(Math.random() * betWindow * 0.85);
-      bots.push({
-        name: `${baseName} #1${shield ? ' 🛡️' : ''}`,
-        amount,
-        targetMult,
-        joinAt,
-        cashed: null,
-        wonAmount: null
-      });
-    }
-    c.bots = bots;
+  settleMines(u) {
+    const g = u.mines;
+    const mult = minesMult(g.mines, g.open.length);
+    const payout = r4(g.amount * mult);
+    u.mines = null;
+    this.applyBalance(u, payout, 'mines_win', `برد مینز ${mult}x`, 'completed', { countWon: true });
+    if (mult > 1) { u.wins++; u.bestMult = Math.max(u.bestMult, mult); }
+    this.addGameLog(u, 'mines', `مینز ${mult}x (${g.mines} مین)`, r4(payout - g.amount));
+    return { mult, payout, bombs: g.bombs };
   }
+
+  crashMult(now) { const c = this.meta.crash; return Math.exp(GROWTH * Math.max(0, now - c.startAt) / 1000); }
 
   advance() {
     const now = Date.now(), c = this.meta.crash;
     for (let i = 0; i < 6; i++) {
-      if (c.phase === 'bet' && (!Array.isArray(c.bots) || c.bots.length === 0)) {
-        this.spawnCrashBots(c);
-        this.saveMeta();
-      }
       if (c.phase === 'bet' && now >= c.betEnd) {
         if (!Object.keys(c.bets).length && now - c.betEnd > 15000) {
           c.betEnd = now + BET_MS; this.saveMeta(); break;
@@ -737,27 +722,12 @@ export class Game {
               }
             }
           }
-          for (const b of (c.bots || [])) {
-            if (!b.cashed && b.targetMult <= c.crashAt) {
-              b.cashed = b.targetMult;
-              b.wonAmount = r4(b.amount * b.cashed);
-            }
-          }
           this.meta.history.unshift(c.crashAt);
           this.meta.history = this.meta.history.slice(0, 30);
           c.phase = 'crashed'; c.endAt = t;
           this.saveMeta(); continue;
         }
         const m = this.crashMult(now);
-        let botsChanged = false;
-        for (const b of (c.bots || [])) {
-          if (!b.cashed && m >= b.targetMult && b.targetMult <= c.crashAt) {
-            b.cashed = b.targetMult;
-            b.wonAmount = r4(b.amount * b.cashed);
-            botsChanged = true;
-          }
-        }
-        if (botsChanged) this.saveMeta();
         for (const [uid, entry] of Object.entries(c.bets)) {
           const u = this.users[uid];
           if (!u) continue;
@@ -777,7 +747,6 @@ export class Game {
         c.id++; c.phase = 'bet';
         c.betEnd = Math.max(c.endAt + CRASHED_MS + BET_MS, now + (now - c.endAt > 60000 ? BET_MS : 0));
         c.bets = {};
-        this.spawnCrashBots(c);
         this.saveMeta(); continue;
       }
       break;
@@ -797,7 +766,7 @@ export class Game {
 
         const weights = a.players.map(p => Math.max(0.0001, Number(p.amount || MIN_BET)));
         const weightSum = weights.reduce((s, w) => s + w, 0);
-        let pick = Math.random() * weightSum;
+        let pick = rnd() * weightSum;
         let winIdx = a.players.length - 1;
         for (let i = 0; i < weights.length; i++) {
           pick -= weights[i];
@@ -851,7 +820,7 @@ export class Game {
     return out;
   }
   async setup(url) {
-    if (url.pathname !== '/setup/' + this.env.WEBHOOK_SECRET) return new Response('forbidden', { status: 403 });
+    if (!this.env.WEBHOOK_SECRET || url.pathname !== '/setup/' + this.env.WEBHOOK_SECRET) return new Response('forbidden', { status: 403 });
     const r1 = await this.tg('setWebhook', {
       url: `${url.origin}/tg/${this.env.WEBHOOK_SECRET}`,
       allowed_updates: ['message']
@@ -862,7 +831,7 @@ export class Game {
     return new Response(`webhook: ${JSON.stringify(r1)}\nmenu: ${JSON.stringify(r2_)}\nURL: ${url.origin}`);
   }
   async webhook(req, url) {
-    if (url.pathname !== '/tg/' + this.env.WEBHOOK_SECRET) return new Response('forbidden', { status: 403 });
+    if (!this.env.WEBHOOK_SECRET || url.pathname !== '/tg/' + this.env.WEBHOOK_SECRET) return new Response('forbidden', { status: 403 });
     const up = await req.json().catch(() => ({}));
     const m = up.message;
 
@@ -890,14 +859,6 @@ export class Game {
             this.touch(t);
             await this.tg('sendMessage', { chat_id: id, text: `${t.name}: ${fmtTon(t.coins)} TON` });
           }
-        } else if (m.text && cmd === '/next') {
-          this.meta.settings.queue.push(...a.map(Number).filter(n => n >= 1).map(n => Math.round(n * 100) / 100));
-          this.saveMeta();
-          await this.tg('sendMessage', { chat_id: id, text: 'صف: ' + this.meta.settings.queue.join(', ') });
-        } else if (m.text && cmd === '/clearnext') {
-          this.meta.settings.queue = [];
-          this.saveMeta();
-          await this.tg('sendMessage', { chat_id: id, text: 'صف خالی شد.' });
         } else if (m.text && cmd === '/reply') {
           const targetId = String(a[0] || '').trim();
           const replyText = m.text.replace(/^\/reply\s+\S+\s*/i, '').trim();
@@ -1017,15 +978,6 @@ export class Game {
             });
           }
         }
-        for (const b of (c.bots || [])) {
-          if (c.phase === 'bet' && now < b.joinAt) continue;
-          playersList.push({
-            name: b.name,
-            amount: b.amount,
-            cashed: b.cashed || null,
-            wonAmount: b.cashed ? r4(b.wonAmount ?? b.amount * b.cashed) : null
-          });
-        }
         playersList.sort((x, y) => Number(y.amount || 0) - Number(x.amount || 0));
 
         const roundTop3 = playersList
@@ -1052,7 +1004,8 @@ export class Game {
             history: this.meta.history.slice(0, 15),
             players: playersList.slice(0, 40),
             top3: roundTop3,
-            my: c.bets[u.id] || null
+            my: c.bets[u.id] || null,
+            ...this.crashSettings()
           },
           arena: {
             players: arenaPlayers,
@@ -1060,9 +1013,10 @@ export class Game {
             left: a?.endAt ? Math.max(0, a.endAt - now) : null,
             joined: arenaPlayers.some(p => p.id === u.id),
             last: a?.last || null
-          }
+          },
+          features: { plinko: true, mines: true },
+          mines: minesView(u.mines)
         };
-        if (isAdmin) out.crash.adminNext = S.queue.slice(0, 5);
         return json(200, out);
       }
 
@@ -1098,7 +1052,7 @@ export class Game {
           amount: amt,
           shield: useShield,
           shieldFee,
-          auto: Number(body.auto) > 1 ? (Math.round(Number(body.auto) * 100) / 100) : 0,
+          auto: Number(body.auto) > 1 ? Math.min(this.crashSettings().cap, Math.round(Number(body.auto) * 100) / 100) : 0,
           winAmount: 0
         };
         c.bets[u.id] = entry;
@@ -1166,7 +1120,9 @@ export class Game {
         }
         const depAddr = this.meta.tonDeposit?.address || DEFAULT_TON_DEPOSIT_ADDR;
         const fullMemo = String(this.meta.tonDeposit?.memo || DEFAULT_TON_DEPOSIT_MEMO).trim();
-        const nanoAmount = String(Math.round(tonAmount * 1e9));
+        let nanoAmount;
+        do { nanoAmount = String(Math.round(tonAmount * 1e9) + 1 + Math.floor(rnd() * 99999)); }
+        while (this.meta.tonOrders.some(o => o.nanoAmount === nanoAmount && o.status === 'pending'));
         const payloadBoc = textCommentToBocBase64(fullMemo);
         const orderId = 'ton_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
         const order = {
@@ -1174,6 +1130,7 @@ export class Game {
           uid: u.id,
           tonAmount,
           nanoAmount,
+          unique: true,
           address: depAddr,
           fullMemo,
           senderAddress,
@@ -1228,7 +1185,7 @@ export class Game {
         order.txHash = check.txHash;
         order.completedAt = now;
 
-        const creditedTon = r4(Math.max(order.tonAmount, check.tonPaid));
+        const creditedTon = r4(order.tonAmount);
         this.applyBalance(u, creditedTon, 'ton_deposit', `شارژ تاییدشده با Tonkeeper (+${fmtTon(creditedTon)} TON)`);
         this.meta.deposits.unshift({
           id: 'dep_' + now + '_' + Math.random().toString(36).slice(2, 6),
@@ -1306,7 +1263,8 @@ export class Game {
 
       case 'POST /api/wheel': {
         if (now < u.lastWheel + DAY) return bad('هنوز زمان چرخش نرسیده');
-        const v = Math.random() < 0.99 ? 0.01 : 0.1;
+        let roll = rnd();
+        const v = (WHEEL.find(([, p]) => (roll -= p) < 0) || WHEEL[0])[0];
         const paid = this.payoutFromPool(u, v, `جایزه گردونه روزانه (${fmtTon(v)} TON)`, 'wheel');
         if (paid <= 0) return bad('بودجه جایزه روزانه فعلاً تکمیل شده است');
         u.lastWheel = now;
@@ -1330,6 +1288,69 @@ export class Game {
         this.addGameLog(u, 'tag', 'جایزه اسم ربات در پروفایل', paid);
         this.touch(u);
         return json(200, { ok: true, prize: paid });
+      }
+
+      case 'POST /api/plinko/drop': {
+        const amt = r4(body.amount);
+        const table = Object.hasOwn(PLINKO, body.risk) ? PLINKO[body.risk] : null;
+        if (!table) return bad('ریسک نامعتبر است');
+        if (!(isFinite(amt) && amt >= MIN_BET && amt <= MAX_BET)) {
+          return bad(`مبلغ شرط باید بین ${fmtTon(MIN_BET)} تا ${fmtTon(MAX_BET)} TON باشد`);
+        }
+        if (amt > r4(u.coins + 1e-9)) return bad('موجودی TON کافی نیست');
+        this.applyBalance(u, -amt, 'plinko_bet', `شرط پلینکو (${fmtTon(amt)} TON)`, 'completed', { countWager: true });
+        const path = Array.from({ length: 8 }, () => rnd() < 0.5 ? 0 : 1);
+        const mult = table[path.reduce((x, y) => x + y, 0)];
+        const payout = r4(amt * mult);
+        this.applyBalance(u, payout, 'plinko_win', `برد پلینکو ${mult}x`, 'completed', { countWon: true });
+        u.games++;
+        if (mult > 1) { u.wins++; u.bestMult = Math.max(u.bestMult, mult); }
+        this.addXp(u, amt * 2 + 0.1);
+        this.rewardReferrer(u, amt, 0.005, 'پاداش ۰.۵٪ بازی پلینکو زیرمجموعه');
+        this.addGameLog(u, 'plinko', `پلینکو ${mult}x (شرط ${fmtTon(amt)} TON)`, r4(payout - amt));
+        return json(200, { ok: true, path, mult, payout });
+      }
+
+      case 'POST /api/mines/start': {
+        const amt = r4(body.amount), mines = Number(body.mines);
+        if (u.mines) return bad('یک بازی مینز باز دارید');
+        if (!MINES_CHOICES.includes(mines)) return bad('تعداد مین نامعتبر است');
+        if (!(isFinite(amt) && amt >= MIN_BET && amt <= MAX_BET)) {
+          return bad(`مبلغ شرط باید بین ${fmtTon(MIN_BET)} تا ${fmtTon(MAX_BET)} TON باشد`);
+        }
+        if (amt > r4(u.coins + 1e-9)) return bad('موجودی TON کافی نیست');
+        this.applyBalance(u, -amt, 'mines_bet', `شرط مینز (${mines} مین)`, 'completed', { countWager: true });
+        const cells = Array.from({ length: 25 }, (_, i) => i);
+        for (let i = 24; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [cells[i], cells[j]] = [cells[j], cells[i]]; }
+        u.mines = { amount: amt, mines, bombs: cells.slice(0, mines), open: [] };
+        u.games++;
+        this.addXp(u, amt * 2 + 0.1);
+        this.rewardReferrer(u, amt, 0.005, 'پاداش ۰.۵٪ بازی مینز زیرمجموعه');
+        this.touch(u);
+        return json(200, { ok: true, game: minesView(u.mines) });
+      }
+
+      case 'POST /api/mines/pick': {
+        const g = u.mines, cell = body.cell;
+        if (!g) return bad('بازی فعالی ندارید');
+        if (!Number.isInteger(cell) || cell < 0 || cell > 24 || g.open.includes(cell)) return bad('خانه نامعتبر است');
+        if (g.bombs.includes(cell)) {
+          u.mines = null;
+          this.addGameLog(u, 'mines', `مینز: برخورد با مین (${g.mines} مین)`, -g.amount);
+          return json(200, { ok: true, hit: true, bombs: g.bombs });
+        }
+        g.open.push(cell);
+        this.touch(u);
+        // finish automatically when the board is cleared or the next step would pass the cap
+        if (g.open.length === 25 - g.mines || minesMult(g.mines, g.open.length + 1) > MINES_CAP) {
+          return json(200, { ok: true, done: true, ...this.settleMines(u) });
+        }
+        return json(200, { ok: true, game: minesView(g) });
+      }
+
+      case 'POST /api/mines/cashout': {
+        if (!u.mines || !u.mines.open.length) return bad('امکان برداشت نیست');
+        return json(200, { ok: true, ...this.settleMines(u) });
       }
 
       case 'GET /api/leaderboard': {
@@ -1582,16 +1603,9 @@ export class Game {
         return json(200, { ok: true });
       }
 
-      case 'POST /api/admin/queue':
-        S.queue = (body.queue || []).map(Number).filter(n => n >= 1 && n <= 1000).map(n => Math.round(n * 100) / 100).slice(0, 50);
-        this.saveMeta();
-        return json(200, { ok: true, queue: S.queue });
-
       case 'POST /api/admin/settings':
-        if (body.minMult >= 1) S.minMult = Number(body.minMult);
-        if (body.maxMult >= 1.1) S.maxMult = Math.min(25, Number(body.maxMult));
-        if (body.edge >= 0 && body.edge < 0.5) S.edge = Number(body.edge);
-        if (body.greed >= 0 && body.greed <= 1) S.greed = Number(body.greed);
+        if (body.maxMult >= 2) S.maxMult = Math.min(25, Number(body.maxMult));
+        if (body.edge >= 0.01 && body.edge <= 0.10) S.edge = Number(body.edge);
         S.startCoins = 0;
         if (body.promoPool !== undefined && Number(body.promoPool) >= 0) this.meta.promoPool = r4(Number(body.promoPool));
         this.saveMeta();

@@ -259,8 +259,7 @@ input:focus{border-color:var(--acc2)}
     <div class="glass card"><h3>💎 واریزهای انجام‌شده</h3><div id="adeposits"></div></div>
     <div class="glass card"><h3>💸 درخواست‌های برداشت</h3><div id="awithdrawals"></div></div>
     <div class="glass card"><h3>حالت خودکار (۲۴ ساعته)</h3>
-      <div class="row"><input id="smin" placeholder="حداقل"><input id="smax" placeholder="حداکثر"></div>
-      <div class="row" style="margin:8px 0"><input id="sedge" placeholder="لبه 0.04"><input id="sstart" placeholder="سکه‌ی شروع"></div>
+      <div class="row" style="margin-bottom:8px"><input id="smax" placeholder="سقف ضریب (2 تا 25)"><input id="sedge" placeholder="سهم خانه (0.01 تا 0.10)"></div>
       <button style="width:100%" onclick="adminSettings()">ذخیره تنظیمات</button></div>
     <div class="glass card"><h3>✉️ پیام مستقیم به کاربر</h3><input id="adm" placeholder="متن پیام (به آیدی بالا ارسال می‌شود)"><button style="width:100%;margin-top:8px" onclick="adminDm()">ارسال</button></div>
     <div class="glass card"><h3>📣 پیام همگانی</h3><input id="abc" placeholder="متن پیام"><button style="width:100%;margin-top:8px" onclick="adminBc()">ارسال</button></div>
@@ -278,6 +277,7 @@ input:focus{border-color:var(--acc2)}
     <div class="row" style="margin:8px 0"><button class="ghost" onclick="q(0.5)">½</button><button class="ghost" onclick="q(2)">2×</button><button class="ghost" onclick="qa()">همه</button></div>
     <button id="cbtn" style="width:100%;font-size:17px;padding:15px" onclick="crashAct()">ثبت شرط</button>
   </div>
+  <div class="mut" id="cinfo" style="text-align:center;margin-bottom:14px"></div>
   <div class="glass card"><h3>بازیکنان این دور</h3><div id="plist"></div></div>
 </div></div>
 
@@ -299,7 +299,7 @@ input:focus{border-color:var(--acc2)}
   <div class="glass card" style="text-align:center">
     <div class="wwrap"><div class="wrim" id="wrim"></div><canvas id="wheel" width="640" height="640"></canvas><div class="pointer"></div><div class="hub">💎</div></div>
     <button id="wbtn" class="o" style="width:100%;font-size:17px;padding:15px" onclick="spin()">بچرخان</button>
-    <div class="mut" style="margin-top:12px">جایزه‌ی فعلی گردونه: <b dir="ltr">0.01 / 0.02 / 0.03 TON</b><br>خانه‌های 🔒 هنوز قابل بردن نیستند (به‌زودی).</div>
+    <div class="mut" style="margin-top:12px">جایزه‌ی فعلی گردونه: <b dir="ltr">0.01 / 0.02 / 0.03 TON</b><br>شانس: 0.01 ← 70٪ • 0.02 ← 22٪ • 0.03 ← 8٪<br>خانه‌های 🔒 هنوز قابل بردن نیستند (به‌زودی).</div>
   </div>
   <div class="glass card"><h3>🔒 گیفت‌های تلگرام (به‌زودی)</h3><div class="gifts" id="gifts"></div></div>
 </div></div>
@@ -458,6 +458,7 @@ function crashEvents(){const c=st.crash,my=getMyCrashSlot();
       if(my&&my.cashed&&my.cashed>=2)confetti(60,false)}
     lastPhase=c.phase}}
 function renderCrash(){const c=st.crash;
+  if(c.cap)$('cinfo').textContent=`سهم خانه ${fmt(c.edge*100)}٪ • سقف ضریب ${c.cap}x`;
   $('hist').innerHTML=c.history.map(h=>`<span class="chip t${tier(h)}">${h.toFixed(2)}x</span>`).join('');
   $('plist').innerHTML=c.players.map(p=>`<div class="pl"><span>${esc(p.name)}</span><span><span class="coin"></span> ${fmt(p.amount)} TON ${p.cashed?`<b class="chip t${tier(p.cashed)}">${p.cashed}x</b>`:''}</span></div>`).join('')||'<div class="mut">هنوز کسی شرط نبسته</div>';}
 (function loop(){requestAnimationFrame(loop);if(st&&scr==='crash'){crashEvents();drawCrash()}else if(st){crashEvents()}})();
@@ -491,8 +492,10 @@ function renderArena(){if(rolling)return;const a=st.arena||{};const rawPlayers=a
   const total=Number(a.pool ?? rawPlayers.reduce((s,p)=>s+Number(p.amount||0),0));
   const players=rawPlayers.map(p=>({id:p.id,name:p.name,photo:p.photo||'',stake:Number(p.amount||p.stake||0),chance:total>0?Math.round(Number(p.amount||p.stake||0)/total*1000)/10:0}));
   const l=a.last;
+  if(seenGid===null)seenGid=(l&&l.at)||0;
   if(l&&l.at){if(seenGid===null)seenGid=l.at;else if(l.at>seenGid){seenGid=l.at;
-    if(scr==='arena'&&snap&&Date.now()-snap.at<6000&&snap.players.some(p=>String(p.id)===String(l.winnerId))){rollBall(l,()=>showWin(l));return}
+    const rp=(l.players||[]).map(p=>({id:p.id,name:p.name,stake:Number(p.amount),photo:((snap&&snap.players.find(x=>x.id===p.id))||{}).photo||''}));
+    if(scr==='arena'&&rp.some(p=>String(p.id)===String(l.winnerId))){snap={players:rp};rollBall(l,()=>showWin(l));return}
     showWin(l)}}
   if(players.length>1)snap={at:Date.now(),players};
   $('abank').textContent=fmt(total*0.95)+' TON';$('agid').textContent='استخر آرنا';
@@ -530,7 +533,7 @@ async function spin(){try{const r=await api('wheel',{});const n=SEG.length,a=360
   setTimeout(()=>{SND.win();confetti(70,true);toast('🎉 '+fmt(r.prize)+' TON برنده شدی!');poll()},5100)}catch{}}
 
 /* ---------- plinko ---------- */
-const ROWS=8,PM={low:[5.6,2.1,1.1,1,0.5,1,1.1,2.1,5.6],mid:[13,3,1.3,0.7,0.4,0.7,1.3,3,13],high:[29,4,1.5,0.3,0.2,0.3,1.5,4,29]};
+const ROWS=8,PM={low:[5.6,2,1.1,0.95,0.5,0.95,1.1,2,5.6],mid:[12,3,1.2,0.7,0.4,0.7,1.2,3,12],high:[25,4,1.5,0.3,0.2,0.3,1.5,4,25]};
 let risk='mid',dropping=false,pball=null,hitBin=-1;
 function setRisk(b){if(dropping)return;risk=b.dataset.r;[...$('prisk').children].forEach(x=>x.classList.toggle('on',x===b));drawPlinko()}
 const pegX=(row,i)=>360+(i-row/2)*72,pegY=row=>90+row*68;
@@ -592,7 +595,7 @@ async function connectTonWallet(){if(!tonConnectUI)initTonConnect();if(tonConnec
 function startTonLoop(){clearInterval(tonPollTimer);let k=0;tonPollTimer=setInterval(async()=>{if(!activeTonOrder||++k>45)return clearInterval(tonPollTimer);await verifyTonNow(true)},4000)}
 async function verifyTonNow(silent=false){if(!activeTonOrder)return;try{const r=await api('ton/verify',{orderId:activeTonOrder.orderId,senderAddress:connectedTonAddress});if(r&&r.ok){clearInterval(tonPollTimer);$('tonPendingBox').style.display='none';activeTonOrder=null;toast(`💎 واریز ${fmt(r.tonPaid)} TON تایید شد!`);poll()}else if(!silent)toast(r.error||'هنوز تراکنش تایید نشده است')}catch{}}
 function reopenTonkeeperLink(){if(!activeTonOrder)return;const u=activeTonOrder.tonkeeperUniversal;if(tg&&tg.openLink)tg.openLink(u);else window.open(u,'_blank')}
-async function depositWithTonkeeper(){const tonAmount=Number($('depTonAmt').value||0);if(!(tonAmount>=0.01&&tonAmount<=50))return toast('مبلغ واریز باید بین 0.01 تا 50 TON باشد');try{const prep=await api('ton/prepare',{tonAmount,senderAddress:connectedTonAddress});activeTonOrder=prep;$('tonPendingBox').style.display='block';$('tonPendingTxt').textContent=`در انتظار تایید ${fmt(prep.tonAmount)} TON...`;startTonLoop();if(tonConnectUI&&tonConnectUI.connected){try{await tonConnectUI.sendTransaction({validUntil:Math.floor(Date.now()/1000)+600,messages:[{address:prep.address,amount:prep.nanoAmount,payload:prep.payloadBoc}]});setTimeout(()=>verifyTonNow(false),2500);return}catch{}}if(tg&&tg.openLink)tg.openLink(prep.tonkeeperUniversal);else window.open(prep.tonkeeperUniversal,'_blank')}catch{}}
+async function depositWithTonkeeper(){const tonAmount=Number($('depTonAmt').value||0);if(!(tonAmount>=0.01&&tonAmount<=50))return toast('مبلغ واریز باید بین 0.01 تا 50 TON باشد');try{const prep=await api('ton/prepare',{tonAmount,senderAddress:connectedTonAddress});prep.tonAmount=Number(prep.nanoAmount)/1e9;activeTonOrder=prep;$('tonPendingBox').style.display='block';$('tonPendingTxt').textContent=`در انتظار تایید... مبلغ دقیق ارسال: ${prep.tonAmount} TON`;startTonLoop();if(tonConnectUI&&tonConnectUI.connected){try{await tonConnectUI.sendTransaction({validUntil:Math.floor(Date.now()/1000)+600,messages:[{address:prep.address,amount:prep.nanoAmount,payload:prep.payloadBoc}]});setTimeout(()=>verifyTonNow(false),2500);return}catch{}}if(tg&&tg.openLink)tg.openLink(prep.tonkeeperUniversal);else window.open(prep.tonkeeperUniversal,'_blank')}catch{}}
 $('wdAmt')?.addEventListener('input',()=>{const v=Number($('wdAmt').value||0);if($('wdCalc'))$('wdCalc').textContent=`مالیات 10%: ${v>=0.2?fmt(v*0.1):0} TON • دریافتی خالص: ${v>=0.2?fmt(v*0.9):0} TON`});
 async function requestWithdraw(){const amount=Number($('wdAmt').value||0),tonAddress=String($('wdTon').value||'').trim();if(!(amount>=0.2))return toast('حداقل برداشت 0.2 TON است');try{await api('withdraw',{amount,tonAddress});$('wdAmt').value='';$('wdTon').value='';toast('درخواست برداشت ثبت شد');poll()}catch{}}
 
@@ -616,7 +619,7 @@ async function lbTab(k,b){lbKey=k;document.querySelectorAll('#p-lb .sub button')
 let AU=[];
 async function loadAdmin(){
   const d=await api('admin/users');const s=d.settings;
-  $('smin').value=s.minMult;$('smax').value=s.maxMult;$('sedge').value=s.edge;$('sstart').value=s.startCoins||0;
+  $('smax').value=s.maxMult;$('sedge').value=s.edge;
   AU=d.users||[];
   if($('adeposits'))$('adeposits').innerHTML=(d.deposits||[]).map(dep=>`<div class="pl" onclick="showAdminUser('${dep.uid}')"><div><div><b>${esc(dep.name||dep.uid)}</b> ${dep.username?`<small class="mut">@${esc(dep.username)}</small>`:''}</div><div class="mut">آیدی: <b>${dep.uid}</b> • ${new Date(dep.at||Date.now()).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})}</div></div><b class="pos">+${fmt(dep.amount)} TON</b></div>`).join('')||'<div class="mut">واریزی ثبت نشده است</div>';
   if($('awithdrawals'))$('awithdrawals').innerHTML=(d.withdrawals||[]).filter(w=>w.status==='pending').map(w=>`<div class="pl" style="flex-direction:column;align-items:stretch;gap:6px"><div><b>${esc(w.name)}</b> (${w.uid}) • <b>${fmt(w.gross)} TON</b> (خالص ${fmt(w.net)} TON)</div><div class="mut" style="direction:ltr;text-align:right">${esc(w.tonAddress||'—')}</div><div class="row"><button class="g" style="padding:7px" onclick="decideWd('${w.id}','approve')">تایید</button><button class="r" style="padding:7px" onclick="decideWd('${w.id}','reject')">رد</button></div></div>`).join('')||'<div class="mut">درخواست برداشتی نیست</div>';
@@ -631,7 +634,7 @@ async function decideWd(id,action){await api('admin/withdraw',{id,action});toast
 async function adminCoins(){const r=await api('admin/coins',{id:$('aid').value,amount:$('aamt').value,note:$('anote').value});toast(`انجام شد ← ${fmt(r.coins)} TON`);loadAdmin();poll()}
 async function adminHist(){const u=AU.find(x=>x.id===$('aid').value||('@'+x.username)===$('aid').value);if(!u)return toast('کاربر را انتخاب کنید');$('ltitle').textContent='📜 '+u.name;$('lbody').innerHTML=ledgerHtml(u.txs||[]);openScr('ledger')}
 async function adminBan(b){await api('admin/ban',{id:$('aid').value,banned:b});toast('انجام شد');loadAdmin()}
-async function adminSettings(){await api('admin/settings',{minMult:$('smin').value,maxMult:$('smax').value,edge:$('sedge').value,startCoins:0});toast('ذخیره شد')}
+async function adminSettings(){await api('admin/settings',{maxMult:$('smax').value,edge:$('sedge').value,startCoins:0});toast('ذخیره شد')}
 function filterUsers(){const q=$('asr').value.trim().toLowerCase().replace(/^@/,'');const L=AU.filter(u=>!q||(u.name+' '+u.username+' '+u.id).toLowerCase().includes(q));$('acnt').textContent=AU.length;
   $('ausers').innerHTML=L.slice(0,100).map(u=>`<div class="pl" onclick="showAdminUser('${u.id}')"><span>${esc(u.name)} <small class="mut">${u.username?'@'+esc(u.username)+' ':''}${u.id}</small></span><span>💎 ${fmt(u.coins)} TON${u.banned?' 🚫':''}</span></div>`).join('')}
 async function adminDm(){const r=await api('admin/dm',{id:$('aid').value,text:$('adm').value});toast(r.ok?'ارسال شد':'ارسال نشد')}
