@@ -154,7 +154,7 @@ input:focus{border-color:var(--acc2)}
 <symbol id="i-wheel" viewBox="0 0 100 100"><circle cx="50" cy="54" r="40" fill="url(#gg)"/><circle cx="50" cy="54" r="32" fill="#7b4dff"/><path d="M50 54V22A32 32 0 0 1 78 38ZM50 54L78 70A32 32 0 0 1 50 86ZM50 54L22 70A32 32 0 0 1 22 38Z" fill="#2fd8e6"/><circle cx="50" cy="54" r="9" fill="url(#gg)"/><path d="M40 4H60L50 24Z" fill="url(#gr)"/></symbol>
 </svg>
 <canvas id="bgc"></canvas><div class="aur"></div><div class="floor"></div>
-<div id="splash"><div class="lg"><svg class="ic"><use href="#i-rocket"/></svg><h1 id="logo"></h1><div class="sb">TONIA ARCADE</div></div></div>
+<div id="splash"><div class="lg"><svg class="ic"><use href="#i-rocket"/></svg><h1 id="logo"></h1><div class="sb">TONIA ARCADE</div><button id="splashSkipBtn" type="button" onclick="forceCloseSplash()" style="display:none;margin-top:22px;padding:9px 18px;font-size:12px;border-radius:12px">ورود مستقیم</button></div></div>
 <div id="toast"></div><canvas id="conf"></canvas>
 <div class="win" id="win" onclick="this.classList.remove('on')"><div class="bx glass" id="winbx"></div></div>
 
@@ -459,8 +459,19 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const avHtml=(u)=>u.photo?`<img src="${esc(u.photo)}" onerror="this.remove()">`:esc((u.name||'?')[0]);
 
 /* ---------- splash ---------- */
-'TONIA'.split('').forEach((c,i)=>{const s=document.createElement('span');s.textContent=c===' '?' ':c;s.style.animationDelay=(0.5+i*0.07)+'s';$('logo').appendChild(s)});
-setTimeout(()=>{$('splash').classList.add('out');setTimeout(()=>$('splash').remove(),700)},2200);
+function forceCloseSplash(){
+  const sp=document.getElementById('splash');
+  if(!sp)return;
+  sp.classList.add('out');
+  sp.style.opacity='0';
+  sp.style.pointerEvents='none';
+  setTimeout(()=>{try{sp.remove()}catch(e){}},650);
+}
+try{
+  'TONIA'.split('').forEach((c,i)=>{const s=document.createElement('span');s.textContent=c===' '?'\u00a0':c;s.style.animationDelay=(0.5+i*0.07)+'s';document.getElementById('logo')?.appendChild(s)});
+}catch(e){}
+setTimeout(()=>{const b=document.getElementById('splashSkipBtn');if(b)b.style.display='inline-block'},3000);
+setTimeout(forceCloseSplash,2000);
 
 /* ---------- sound ---------- */
 let AC=null,muted=false,eng=null;
@@ -497,7 +508,7 @@ function closeScr(){scr=null;engine(false);document.querySelectorAll('.scr').for
 // 3D tilt
 document.querySelectorAll('.gc').forEach(c=>{c.addEventListener('pointermove',e=>{const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;c.style.transform=`rotateY(${x*18}deg) rotateX(${-y*18}deg)`});['pointerleave','pointerup'].forEach(ev=>c.addEventListener(ev,()=>c.style.transform=''))});
 
-function setUser(u){me=u;$('nm').textContent=$('nm2').textContent=u.name;
+var setUser=function(u){me=u;$('nm').textContent=$('nm2').textContent=u.name;
   $('av').innerHTML=$('av2').innerHTML=avHtml(u);
   $('lv').textContent=$('lv2').textContent='سطح '+u.level;if(!rolling&&!dropping){$('coins').textContent=$('w2').textContent=fmt(u.coins);document.querySelectorAll('.cc').forEach(e=>e.textContent=fmt(u.coins))}
   const T=[0,50,150,400,900,1800,3500,7000,14000,30000,1e9],lo=T[u.level-1]||0,hi=T[u.level];$('xp').style.width=Math.min(100,(u.xp-lo)/(hi-lo)*100)+'%';
