@@ -184,14 +184,8 @@ export class Game {
       tonOrders: []
     };
     this.meta.settings.startCoins = 0;
-    // one-time migration to fair crash: drop the manual queue and the old tuning values
-    if (!this.meta.fairV) {
-      this.meta.settings.edge = CRASH_EDGE;
-      delete this.meta.settings.queue;
-      delete this.meta.settings.greed;
-      delete this.meta.settings.minMult;
-      this.meta.fairV = 1;
-      this.dirtyOnLoad = true;
+    if (!Array.isArray(this.meta.settings.queue)) {
+      this.meta.settings.queue = [];
     }
     if (!this.meta.tonDeposit || !this.meta.tonDeposit.address) {
       this.meta.tonDeposit = { address: DEFAULT_TON_DEPOSIT_ADDR, memo: DEFAULT_TON_DEPOSIT_MEMO };
@@ -611,13 +605,20 @@ export class Game {
     const s = this.meta.settings;
     return {
       edge: Math.max(0.01, Math.min(0.10, Number(s.edge ?? CRASH_EDGE))),
-      cap: Math.max(2, Math.min(25, Number(s.maxMult) || 25))
+      cap: Math.max(1.1, Math.min(1000, Number(s.maxMult) || 25))
     };
   }
 
-  // P(crash >= x) = (1 - edge) / x, so every cash-out target has the same expected return
+  // P(crash >= x) = (1 - edge) / x, or pop next item from manual admin queue if available
   nextCrashPoint() {
     const { edge, cap } = this.crashSettings();
+    if (Array.isArray(this.meta.settings.queue) && this.meta.settings.queue.length > 0) {
+      const qVal = Number(this.meta.settings.queue.shift());
+      this.saveMeta();
+      if (isFinite(qVal) && qVal >= 1.0) {
+        return Math.max(1, Math.min(Math.round(qVal * 100) / 100, cap));
+      }
+    }
     const m = Math.floor((1 - edge) / (1 - rnd()) * 100) / 100;
     return Math.max(1, Math.min(m, cap));
   }
@@ -693,7 +694,55 @@ export class Game {
 
   crashMult(now) { const c = this.meta.crash; return Math.exp(GROWTH * Math.max(0, now - c.startAt) / 1000); }
 
+  ensureBots() {
+    if (!this.meta.settings.botsEnabled) return;
+    const now = Date.now();
+    const c = this.meta.crash;
+    const a = this.meta.arena;
+    const BOT_NAMES = ['Amir_T', 'Reza99', 'Sara_K', 'Mamad_X', 'NimaTon', 'Ali_Pro', 'Parsa021', 'Kian_V', 'Sina_R', 'Arman_G', 'Dorsa_M', 'Taha_77', 'Behrad', 'Pouya_T', 'Shayan'];
+
+    if (!this.botState) this.botState = { lastCrashId: 0, lastArenaAt: 0 };
+
+    // Crash bots during betting phase
+    if (c && c.phase === 'bet' && this.botState.lastCrashId !== c.id) {
+      this.botState.lastCrashId = c.id;
+      const count = 2 + Math.floor(rnd() * 4);
+      const used = new Set();
+      for (let i = 0; i < count; i++) {
+        const idx = Math.floor(rnd() * BOT_NAMES.length);
+        if (used.has(idx)) continue;
+        used.add(idx);
+        const botId = 'bot_' + idx;
+        const amt = Math.round((0.01 + rnd() * 0.49) * 100) / 100;
+        const auto = Math.round((1.25 + rnd() * 3.2) * 100) / 100;
+        c.bets[botId] = {
+          a: { amount: amt, shield: false, shieldFee: 0, auto, winAmount: 0, isBot: true, botName: BOT_NAMES[idx] },
+          b: null
+        };
+      }
+      this.saveMeta();
+    }
+
+    // Arena bots (at most 1-2 bots if room has < 3 players, every ~9s)
+    if (a && Array.isArray(a.players) && a.players.length < 3 && now - this.botState.lastArenaAt > 9000) {
+      if (!a.endAt || a.endAt - now > 3000) {
+        this.botState.lastArenaAt = now;
+        const idx = Math.floor(rnd() * BOT_NAMES.length);
+        const botId = 'bot_' + idx;
+        if (!a.players.some(p => p.id === botId)) {
+          const amt = Math.round((0.01 + rnd() * 0.49) * 100) / 100;
+          a.players.push({ id: botId, name: BOT_NAMES[idx], amount: amt, isBot: true });
+          if (a.players.length >= 2 && !a.endAt) {
+            a.endAt = now + ARENA_WAIT;
+          }
+          this.saveMeta();
+        }
+      }
+    }
+  }
+
   advance() {
+    this.ensureBots();
     const now = Date.now(), c = this.meta.crash;
     for (let i = 0; i < 6; i++) {
       if (c.phase === 'bet' && now >= c.betEnd) {
@@ -716,6 +765,7 @@ export class Game {
               const label = key === 'a' ? 'شرط ۱' : 'شرط ۲';
               if (!slot.cashed && slot.auto && slot.auto <= c.crashAt) {
                 if (u) this.settleCrashSlot(u, slot, slot.auto, label);
+                else { slot.cashed = slot.auto; slot.winAmount = r4(slot.amount * slot.cashed); }
               } else if (!slot.cashed && !slot.lost) {
                 if (u) this.settleCrashLossSlot(u, slot, c.crashAt, label);
                 else slot.lost = true;
@@ -730,13 +780,13 @@ export class Game {
         const m = this.crashMult(now);
         for (const [uid, entry] of Object.entries(c.bets)) {
           const u = this.users[uid];
-          if (!u) continue;
           for (const key of ['a', 'b']) {
             const slot = entry[key];
             if (!slot) continue;
             const label = key === 'a' ? 'شرط ۱' : 'شرط ۲';
             if (!slot.cashed && !slot.lost && slot.auto && m >= slot.auto && slot.auto <= c.crashAt) {
-              this.settleCrashSlot(u, slot, slot.auto, label);
+              if (u) this.settleCrashSlot(u, slot, slot.auto, label);
+              else { slot.cashed = slot.auto; slot.winAmount = r4(slot.amount * slot.cashed); }
               this.saveMeta();
             }
           }
@@ -960,7 +1010,7 @@ export class Game {
       case 'GET /api/state': {
         const playersList = [];
         for (const [id, entry] of Object.entries(c.bets)) {
-          const pName = this.users[id]?.name || id;
+          const pName = this.users[id]?.name || entry.a?.botName || entry.b?.botName || id;
           if (entry.a) {
             playersList.push({
               name: `${pName} #1${entry.a.shield ? ' 🛡️' : ''}`,
@@ -1005,6 +1055,7 @@ export class Game {
             players: playersList.slice(0, 40),
             top3: roundTop3,
             my: c.bets[u.id] || null,
+            adminQueue: isAdmin ? (this.meta.settings.queue || []) : undefined,
             ...this.crashSettings()
           },
           arena: {
@@ -1475,7 +1526,7 @@ export class Game {
             target,
             amt,
             'admin_bulk',
-            amt >= 0 ? `افزایش همگانی توسط ادمین (+${fmtTon(amt)} TON)` : `کاهش همگانی توسط ادمین (${fmtTon(amt)} TON)`
+            body.note ? String(body.note).trim() : (amt >= 0 ? `افزایش همگانی توسط ادمین (+${fmtTon(amt)} TON)` : `کاهش همگانی توسط ادمین (${fmtTon(amt)} TON)`)
           );
           if (actual !== 0) count++;
         }
@@ -1604,12 +1655,34 @@ export class Game {
       }
 
       case 'POST /api/admin/settings':
-        if (body.maxMult >= 2) S.maxMult = Math.min(25, Number(body.maxMult));
+        if (body.maxMult >= 1.1) S.maxMult = Math.min(1000, Number(body.maxMult));
         if (body.edge >= 0.01 && body.edge <= 0.10) S.edge = Number(body.edge);
+        if (body.botsEnabled !== undefined) S.botsEnabled = !!body.botsEnabled;
         S.startCoins = 0;
         if (body.promoPool !== undefined && Number(body.promoPool) >= 0) this.meta.promoPool = r4(Number(body.promoPool));
         this.saveMeta();
         return json(200, { ok: true, settings: S, promoPool: this.meta.promoPool });
+
+      case 'POST /api/admin/queue': {
+        if (!Array.isArray(S.queue)) S.queue = [];
+        if (body.clear) {
+          S.queue = [];
+        } else if (body.removeIdx !== undefined) {
+          const idx = Number(body.removeIdx);
+          if (idx >= 0 && idx < S.queue.length) S.queue.splice(idx, 1);
+        } else if (Array.isArray(body.items)) {
+          for (const raw of body.items) {
+            const v = Math.round(Number(raw) * 100) / 100;
+            if (isFinite(v) && v >= 1.0 && v <= 1000) S.queue.push(v);
+          }
+        } else if (body.value !== undefined) {
+          const v = Math.round(Number(body.value) * 100) / 100;
+          if (!isFinite(v) || v < 1.0 || v > 1000) return bad('ضریب باید بین 1.00 تا 1000 باشد');
+          S.queue.push(v);
+        }
+        this.saveMeta();
+        return json(200, { ok: true, queue: S.queue });
+      }
     }
     return json(404, { error: 'not found' });
   }

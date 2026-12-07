@@ -169,18 +169,16 @@ input:focus{border-color:var(--acc2)}
   <!-- GAMES -->
   <div class="page on" id="p-games">
     <div class="ban" id="ban">
-      <div class="bn b1"><h4>🎁 گردونه‌ی روزانه</h4><p>هر ۲۴ ساعت یک بار بچرخان و جایزه TON ببر</p><svg class="ic"><use href="#i-wheel"/></svg></div>
       <div class="bn b2"><h4>🏷 جایزه‌ی اسم ربات</h4><p>آیدی بات را در اسمت بگذار و هر روز جایزه بگیر</p><svg class="ic"><use href="#i-mine"/></svg></div>
       <div class="bn b3"><h4>⚔️ آرنای زنده</h4><p>با بازیکن‌ها رقابت کن، شانس برد = سهم تو از بانک</p><svg class="ic"><use href="#i-arena"/></svg></div>
     </div>
-    <div class="dots" id="dots"><i class="on"></i><i></i><i></i></div>
+    <div class="dots" id="dots"><i class="on"></i><i></i></div>
     <div class="sec">🎮 بازی‌ها</div>
     <div class="games">
       <div class="gc g-crash" onclick="openScr('crash')"><span class="live">LIVE</span><div class="t"><b>کرش</b><span>قبل از انفجار برداشت کن</span></div><svg class="ic"><use href="#i-rocket"/></svg></div>
       <div class="gc g-arena" onclick="openScr('arena')"><span class="live">LIVE</span><div class="t"><b>آرنا</b><span>توپ کجا می‌ایستد؟</span></div><svg class="ic"><use href="#i-arena"/></svg></div>
       <div class="gc g-plinko" onclick="openScr('plinko')"><div class="t"><b>پلینکو</b><span>توپ را رها کن</span></div><svg class="ic"><use href="#i-plinko"/></svg></div>
       <div class="gc g-mines" onclick="openScr('mines')"><div class="t"><b>مینز</b><span>از مین‌ها دور بمان</span></div><svg class="ic"><use href="#i-mine"/></svg></div>
-      <div class="gc wide g-wheel" onclick="openScr('wheel')"><div class="t"><b>گردونه‌ی شانس</b><span>روزانه و رایگان • جایزه TON</span></div><svg class="ic"><use href="#i-wheel"/></svg></div>
     </div>
   </div>
 
@@ -253,13 +251,22 @@ input:focus{border-color:var(--acc2)}
       <div><h3 style="margin:0">🛠 پنل ادمین Tonia</h3><div class="mut">مدیریت کاربران، واریز و برداشت، رفرال و پیام‌ها</div></div>
       <div class="coins" dir="ltr">👥 <span id="acnt">0</span></div>
     </div>
-    <div class="glass card"><h3>شارژ / کسر TON</h3><input id="aid" placeholder="آیدی عددی یا @یوزرنیم"><input id="aamt" type="number" step="0.01" placeholder="مقدار TON (منفی = کم کردن)" style="margin-top:8px"><input id="anote" placeholder="توضیح (اختیاری)" style="margin-top:8px">
-      <div class="row" style="margin-top:8px"><button class="g" onclick="adminCoins()">اعمال</button><button class="ghost" onclick="adminHist()">📜 سابقه</button></div>
+    <div class="glass card"><h3>شارژ / کسر TON (تکی و همگانی)</h3><input id="aid" placeholder="آیدی عددی یا @یوزرنیم"><input id="aamt" type="number" step="0.01" placeholder="مقدار TON (منفی = کم کردن)" style="margin-top:8px"><input id="anote" placeholder="توضیح (اختیاری)" style="margin-top:8px">
+      <div class="row" style="margin-top:8px"><button class="g" onclick="adminCoins()">اعمال به کاربر</button><button class="o" onclick="adminBulkCoins()">اعمال به همه</button><button class="ghost" onclick="adminHist()">📜 سابقه</button></div>
       <div class="row" style="margin-top:8px"><button class="r" onclick="adminBan(true)">بن</button><button class="ghost" onclick="adminBan(false)">آزاد</button></div></div>
+    <div class="glass card"><h3>🎯 صف ضریب دستی کرش</h3>
+      <div class="row" style="margin-bottom:8px"><input id="aqval" type="number" step="0.01" min="1" max="1000" placeholder="ضریب بعدی (مثلاً 1.2 یا 15)"><button class="g" style="flex:0 0 auto" onclick="adminAddQueue('aqval')">افزودن به صف</button></div>
+      <div id="aqlist" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px"></div>
+      <button class="r" style="width:100%;padding:8px" onclick="adminClearQueue()">پاک کردن کل صف</button></div>
+    <div class="glass card"><h3>🏦 تغییر آدرس کیف‌پول واریز</h3>
+      <input id="atonaddr" placeholder="آدرس کیف‌پول TON" style="direction:ltr;margin-bottom:8px">
+      <input id="atonmemo" placeholder="ممو (Memo)" style="direction:ltr;margin-bottom:8px">
+      <button class="g" style="width:100%" onclick="adminSaveTonConfig()">ذخیره آدرس واریز</button></div>
     <div class="glass card"><h3>💎 واریزهای انجام‌شده</h3><div id="adeposits"></div></div>
     <div class="glass card"><h3>💸 درخواست‌های برداشت</h3><div id="awithdrawals"></div></div>
-    <div class="glass card"><h3>حالت خودکار (۲۴ ساعته)</h3>
-      <div class="row" style="margin-bottom:8px"><input id="smax" placeholder="سقف ضریب (2 تا 25)"><input id="sedge" placeholder="سهم خانه (0.01 تا 0.10)"></div>
+    <div class="glass card"><h3>⚙️ تنظیمات بازی و کاربران خودکار</h3>
+      <div class="row" style="margin-bottom:8px"><input id="smax" type="number" step="1" min="2" max="1000" placeholder="حداکثر ضریب (تا 1000)"><input id="sedge" type="number" step="0.01" min="0.01" max="0.10" placeholder="سهم خانه (0.01 تا 0.10)"></div>
+      <label style="display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:13px;cursor:pointer"><input type="checkbox" id="sbots" style="width:auto;box-shadow:none"> فعال‌سازی کاربران خودکار (شرط بین 0.01 تا 0.5 TON)</label>
       <button style="width:100%" onclick="adminSettings()">ذخیره تنظیمات</button></div>
     <div class="glass card"><h3>✉️ پیام مستقیم به کاربر</h3><input id="adm" placeholder="متن پیام (به آیدی بالا ارسال می‌شود)"><button style="width:100%;margin-top:8px" onclick="adminDm()">ارسال</button></div>
     <div class="glass card"><h3>📣 پیام همگانی</h3><input id="abc" placeholder="متن پیام"><button style="width:100%;margin-top:8px" onclick="adminBc()">ارسال</button></div>
@@ -278,6 +285,15 @@ input:focus{border-color:var(--acc2)}
     <button id="cbtn" style="width:100%;font-size:17px;padding:15px" onclick="crashAct()">ثبت شرط</button>
   </div>
   <div class="mut" id="cinfo" style="text-align:center;margin-bottom:14px"></div>
+  <div class="glass card" id="admCrashBox" style="display:none;border-color:rgba(255,206,69,.45)">
+    <h3>🎯 صف ضریب دستی (ادمین)</h3>
+    <div class="row" style="margin-bottom:8px">
+      <input id="cqval" type="number" step="0.01" min="1" max="1000" placeholder="ضریب بعدی (1 تا 1000)">
+      <button class="g" style="flex:0 0 auto" onclick="adminAddQueue('cqval')">افزودن</button>
+      <button class="r" style="flex:0 0 auto" onclick="adminClearQueue()">پاک</button>
+    </div>
+    <div id="cqlist" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+  </div>
   <div class="glass card"><h3>بازیکنان این دور</h3><div id="plist"></div></div>
 </div></div>
 
@@ -392,7 +408,7 @@ function go(t,b){tab=t;document.querySelectorAll('.page').forEach(p=>p.classList
 function openScr(n){scr=n;document.querySelectorAll('.scr').forEach(s=>s.classList.remove('on'));$('s-'+n).classList.add('on');if(n==='wheel')drawWheel();if(n==='plinko')drawPlinko();ac()}
 function closeScr(){scr=null;engine(false);document.querySelectorAll('.scr').forEach(s=>s.classList.remove('on'))}
 // banner dots
-(function(){const b=$('ban'),d=[...$('dots').children];b.addEventListener('scroll',()=>{const i=Math.round(Math.abs(b.scrollLeft)/(b.firstElementChild.offsetWidth+10));d.forEach((x,k)=>x.classList.toggle('on',k===Math.min(i,2)))});let n=0;setInterval(()=>{if(tab!=='games'||scr)return;n=(n+1)%3;b.scrollTo({left:(b.firstElementChild.offsetWidth+10)*n*(getComputedStyle(b).direction==='rtl'?-1:1),behavior:'smooth'})},4200)})();
+(function(){const b=$('ban'),d=[...$('dots').children];b.addEventListener('scroll',()=>{const i=Math.round(Math.abs(b.scrollLeft)/(b.firstElementChild.offsetWidth+10));d.forEach((x,k)=>x.classList.toggle('on',k===Math.min(i,1)))});let n=0;setInterval(()=>{if(tab!=='games'||scr)return;n=(n+1)%2;b.scrollTo({left:(b.firstElementChild.offsetWidth+10)*n*(getComputedStyle(b).direction==='rtl'?-1:1),behavior:'smooth'})},4200)})();
 // 3D tilt
 document.querySelectorAll('.gc').forEach(c=>{c.addEventListener('pointermove',e=>{const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;c.style.transform=`rotateY(${x*18}deg) rotateX(${-y*18}deg)`});['pointerleave','pointerup'].forEach(ev=>c.addEventListener(ev,()=>c.style.transform=''))});
 
@@ -457,8 +473,10 @@ function crashEvents(){const c=st.crash,my=getMyCrashSlot();
       $('stage').classList.remove('shake');void $('stage').offsetWidth;$('stage').classList.add('shake');const f=$('flash');f.animate([{opacity:.7},{opacity:0}],{duration:450});
       if(my&&my.cashed&&my.cashed>=2)confetti(60,false)}
     lastPhase=c.phase}}
+function renderQueueChips(elId, q){const el=$(elId);if(!el)return;el.innerHTML=(q&&q.length)?q.map((v,i)=>`<span class="chip t${tier(v)}" style="cursor:pointer" onclick="adminRemoveQueue(${i})" title="حذف">${Number(v).toFixed(2)}x ✕</span>`).join(''):'<span class="mut">صف خالی است (حالت تصادفی)</span>'}
 function renderCrash(){const c=st.crash;
   if(c.cap)$('cinfo').textContent=`سهم خانه ${fmt(c.edge*100)}٪ • سقف ضریب ${c.cap}x`;
+  if($('admCrashBox')){$('admCrashBox').style.display=(me&&me.isAdmin)?'block':'none';if(me&&me.isAdmin)renderQueueChips('cqlist',c.adminQueue||[])}
   $('hist').innerHTML=c.history.map(h=>`<span class="chip t${tier(h)}">${h.toFixed(2)}x</span>`).join('');
   $('plist').innerHTML=c.players.map(p=>`<div class="pl"><span>${esc(p.name)}</span><span><span class="coin"></span> ${fmt(p.amount)} TON ${p.cashed?`<b class="chip t${tier(p.cashed)}">${p.cashed}x</b>`:''}</span></div>`).join('')||'<div class="mut">هنوز کسی شرط نبسته</div>';}
 (function loop(){requestAnimationFrame(loop);if(st&&scr==='crash'){crashEvents();drawCrash()}else if(st){crashEvents()}})();
@@ -620,6 +638,9 @@ let AU=[];
 async function loadAdmin(){
   const d=await api('admin/users');const s=d.settings;
   $('smax').value=s.maxMult;$('sedge').value=s.edge;
+  if($('sbots'))$('sbots').checked=!!s.botsEnabled;
+  if(d.tonDeposit){if($('atonaddr'))$('atonaddr').value=d.tonDeposit.address||'';if($('atonmemo'))$('atonmemo').value=d.tonDeposit.memo||''}
+  renderQueueChips('aqlist',s.queue||[]);
   AU=d.users||[];
   if($('adeposits'))$('adeposits').innerHTML=(d.deposits||[]).map(dep=>`<div class="pl" onclick="showAdminUser('${dep.uid}')"><div><div><b>${esc(dep.name||dep.uid)}</b> ${dep.username?`<small class="mut">@${esc(dep.username)}</small>`:''}</div><div class="mut">آیدی: <b>${dep.uid}</b> • ${new Date(dep.at||Date.now()).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})}</div></div><b class="pos">+${fmt(dep.amount)} TON</b></div>`).join('')||'<div class="mut">واریزی ثبت نشده است</div>';
   if($('awithdrawals'))$('awithdrawals').innerHTML=(d.withdrawals||[]).filter(w=>w.status==='pending').map(w=>`<div class="pl" style="flex-direction:column;align-items:stretch;gap:6px"><div><b>${esc(w.name)}</b> (${w.uid}) • <b>${fmt(w.gross)} TON</b> (خالص ${fmt(w.net)} TON)</div><div class="mut" style="direction:ltr;text-align:right">${esc(w.tonAddress||'—')}</div><div class="row"><button class="g" style="padding:7px" onclick="decideWd('${w.id}','approve')">تایید</button><button class="r" style="padding:7px" onclick="decideWd('${w.id}','reject')">رد</button></div></div>`).join('')||'<div class="mut">درخواست برداشتی نیست</div>';
@@ -632,9 +653,14 @@ function showAdminUser(uid){
 }
 async function decideWd(id,action){await api('admin/withdraw',{id,action});toast('ثبت شد');loadAdmin();poll()}
 async function adminCoins(){const r=await api('admin/coins',{id:$('aid').value,amount:$('aamt').value,note:$('anote').value});toast(`انجام شد ← ${fmt(r.coins)} TON`);loadAdmin();poll()}
+async function adminBulkCoins(){const amt=Number($('aamt').value);if(!amt)return toast('مقدار TON را وارد کنید');if(!confirm(`مقدار ${amt} TON به همه کاربران اعمال شود؟`))return;const r=await api('admin/bulk_coins',{amount:amt,note:$('anote').value});toast(`به ${r.updatedCount} کاربر اعمال شد`);loadAdmin();poll()}
+async function adminAddQueue(inpId){const v=Number($(inpId).value);if(!(v>=1&&v<=1000))return toast('ضریب بین 1 تا 1000 وارد کنید');const r=await api('admin/queue',{value:v});$(inpId).value='';renderQueueChips('aqlist',r.queue);renderQueueChips('cqlist',r.queue);toast('به صف اضافه شد');poll()}
+async function adminRemoveQueue(idx){const r=await api('admin/queue',{removeIdx:idx});renderQueueChips('aqlist',r.queue);renderQueueChips('cqlist',r.queue);poll()}
+async function adminClearQueue(){const r=await api('admin/queue',{clear:true});renderQueueChips('aqlist',r.queue);renderQueueChips('cqlist',r.queue);toast('صف پاک شد');poll()}
+async function adminSaveTonConfig(){await api('admin/ton_config',{address:$('atonaddr').value,memo:$('atonmemo').value});toast('آدرس واریز ذخیره شد');loadAdmin();poll()}
 async function adminHist(){const u=AU.find(x=>x.id===$('aid').value||('@'+x.username)===$('aid').value);if(!u)return toast('کاربر را انتخاب کنید');$('ltitle').textContent='📜 '+u.name;$('lbody').innerHTML=ledgerHtml(u.txs||[]);openScr('ledger')}
 async function adminBan(b){await api('admin/ban',{id:$('aid').value,banned:b});toast('انجام شد');loadAdmin()}
-async function adminSettings(){await api('admin/settings',{maxMult:$('smax').value,edge:$('sedge').value,startCoins:0});toast('ذخیره شد')}
+async function adminSettings(){await api('admin/settings',{maxMult:$('smax').value,edge:$('sedge').value,botsEnabled:$('sbots')?.checked,startCoins:0});toast('ذخیره شد');poll()}
 function filterUsers(){const q=$('asr').value.trim().toLowerCase().replace(/^@/,'');const L=AU.filter(u=>!q||(u.name+' '+u.username+' '+u.id).toLowerCase().includes(q));$('acnt').textContent=AU.length;
   $('ausers').innerHTML=L.slice(0,100).map(u=>`<div class="pl" onclick="showAdminUser('${u.id}')"><span>${esc(u.name)} <small class="mut">${u.username?'@'+esc(u.username)+' ':''}${u.id}</small></span><span>💎 ${fmt(u.coins)} TON${u.banned?' 🚫':''}</span></div>`).join('')}
 async function adminDm(){const r=await api('admin/dm',{id:$('aid').value,text:$('adm').value});toast(r.ok?'ارسال شد':'ارسال نشد')}
