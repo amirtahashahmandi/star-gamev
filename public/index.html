@@ -262,11 +262,20 @@ input:focus{border-color:var(--acc2)}
       <input id="atonaddr" placeholder="آدرس کیف‌پول TON" style="direction:ltr;margin-bottom:8px">
       <input id="atonmemo" placeholder="ممو (Memo)" style="direction:ltr;margin-bottom:8px">
       <button class="g" style="width:100%" onclick="adminSaveTonConfig()">ذخیره آدرس واریز</button></div>
+    <div class="glass card" id="atodayBox">
+      <h3>📅 خلاصه واریز و برداشت امروز</h3>
+      <div class="stat" style="margin-bottom:10px">
+        <div><b id="tdSum" style="color:var(--ok)">0 TON</b><small>مجموع واریز امروز (<span id="tdCnt">0</span>)</small></div>
+        <div><b id="twSum" style="color:var(--bad)">0 TON</b><small>مجموع برداشت امروز (<span id="twCnt">0</span>)</small></div>
+      </div>
+      <div class="mut" id="tdDetail" style="margin-bottom:6px"></div>
+      <div id="atodayList"></div>
+    </div>
     <div class="glass card"><h3>💎 واریزهای انجام‌شده</h3><div id="adeposits"></div></div>
     <div class="glass card"><h3>💸 درخواست‌های برداشت</h3><div id="awithdrawals"></div></div>
     <div class="glass card"><h3>⚙️ تنظیمات بازی و کاربران خودکار</h3>
       <div class="row" style="margin-bottom:8px"><input id="smax" type="number" step="1" min="2" max="1000" placeholder="حداکثر ضریب (تا 1000)"><input id="sedge" type="number" step="0.01" min="0.01" max="0.10" placeholder="سهم خانه (0.01 تا 0.10)"></div>
-      <label style="display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:13px;cursor:pointer"><input type="checkbox" id="sbots" style="width:auto;box-shadow:none"> فعال‌سازی کاربران خودکار (شرط بین 0.01 تا 0.5 TON)</label>
+      <label style="display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:13px;cursor:pointer"><input type="checkbox" id="sbots" checked style="width:auto;box-shadow:none"> فعال‌سازی کاربران خودکار (شرط بین 0.01 تا 0.5 TON)</label>
       <button style="width:100%" onclick="adminSettings()">ذخیره تنظیمات</button></div>
     <div class="glass card"><h3>✉️ پیام مستقیم به کاربر</h3><input id="adm" placeholder="متن پیام (به آیدی بالا ارسال می‌شود)"><button style="width:100%;margin-top:8px" onclick="adminDm()">ارسال</button></div>
     <div class="glass card"><h3>📣 پیام همگانی</h3><input id="abc" placeholder="متن پیام"><button style="width:100%;margin-top:8px" onclick="adminBc()">ارسال</button></div>
@@ -478,7 +487,7 @@ function renderCrash(){const c=st.crash;
   if(c.cap)$('cinfo').textContent=`سهم خانه ${fmt(c.edge*100)}٪ • سقف ضریب ${c.cap}x`;
   if($('admCrashBox')){$('admCrashBox').style.display=(me&&me.isAdmin)?'block':'none';if(me&&me.isAdmin)renderQueueChips('cqlist',c.adminQueue||[])}
   $('hist').innerHTML=c.history.map(h=>`<span class="chip t${tier(h)}">${h.toFixed(2)}x</span>`).join('');
-  $('plist').innerHTML=c.players.map(p=>`<div class="pl"><span>${esc(p.name)}</span><span><span class="coin"></span> ${fmt(p.amount)} TON ${p.cashed?`<b class="chip t${tier(p.cashed)}">${p.cashed}x</b>`:''}</span></div>`).join('')||'<div class="mut">هنوز کسی شرط نبسته</div>';}
+  $('plist').innerHTML=c.players.map(p=>`<div class="pl"><span style="display:inline-flex;align-items:center;gap:6px;min-width:0"><span class="nm">${esc(p.name)}</span><span style="font-size:10px;padding:1px 6px;border-radius:99px;line-height:1.5;border:1px solid ${p.online!==false?'rgba(32,213,138,.45)':'rgba(255,77,115,.45)'};background:${p.online!==false?'rgba(32,213,138,.14)':'rgba(255,77,115,.14)'};color:${p.online!==false?'var(--ok)':'var(--bad)'}">${p.online!==false?'متصل':'قطع'}</span></span><span><span class="coin"></span> ${fmt(p.amount)} TON ${p.cashed?`<b class="chip t${tier(p.cashed)}">${p.cashed}x</b>`:''}</span></div>`).join('')||'<div class="mut">هنوز کسی شرط نبسته</div>';}
 (function loop(){requestAnimationFrame(loop);if(st&&scr==='crash'){crashEvents();drawCrash()}else if(st){crashEvents()}})();
 
 /* ---------- arena ---------- */
@@ -638,7 +647,20 @@ let AU=[];
 async function loadAdmin(){
   const d=await api('admin/users');const s=d.settings;
   $('smax').value=s.maxMult;$('sedge').value=s.edge;
-  if($('sbots'))$('sbots').checked=!!s.botsEnabled;
+  if($('sbots'))$('sbots').checked=(s.botsEnabled!==false);
+  if(d.todaySummary){
+    const ts=d.todaySummary;
+    if($('tdSum'))$('tdSum').textContent=fmt(ts.depositTotal)+' TON';
+    if($('tdCnt'))$('tdCnt').textContent=ts.depositCount||0;
+    if($('twSum'))$('twSum').textContent=fmt(ts.withdrawGrossTotal)+' TON';
+    if($('twCnt'))$('twCnt').textContent=ts.withdrawCount||0;
+    if($('tdDetail'))$('tdDetail').textContent=`خالص برداشت امروز: ${fmt(ts.withdrawNetTotal)} TON • تراز خالص امروز: ${ts.netFlow>=0?'+':''}${fmt(ts.netFlow)} TON`;
+    const rows=[
+      ...(ts.deposits||[]).map(x=>`<div class="pl"><span>💎 واریز: <b>${esc(x.name||x.uid)}</b> <small class="mut">(${x.uid})</small></span><b class="pos">+${fmt(x.amount)} TON</b></div>`),
+      ...(ts.withdrawals||[]).map(x=>`<div class="pl"><span>💸 برداشت: <b>${esc(x.name||x.uid)}</b> <small class="mut">(${x.status})</small></span><b class="neg">-${fmt(x.gross)} TON</b></div>`)
+    ];
+    if($('atodayList'))$('atodayList').innerHTML=rows.join('')||'<div class="mut">امروز واریز یا برداشتی ثبت نشده است</div>';
+  }
   if(d.tonDeposit){if($('atonaddr'))$('atonaddr').value=d.tonDeposit.address||'';if($('atonmemo'))$('atonmemo').value=d.tonDeposit.memo||''}
   renderQueueChips('aqlist',s.queue||[]);
   AU=d.users||[];

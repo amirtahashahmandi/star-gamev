@@ -184,6 +184,9 @@ export class Game {
       tonOrders: []
     };
     this.meta.settings.startCoins = 0;
+    if (this.meta.settings.botsEnabled === undefined) {
+      this.meta.settings.botsEnabled = true;
+    }
     if (!Array.isArray(this.meta.settings.queue)) {
       this.meta.settings.queue = [];
     }
@@ -695,7 +698,7 @@ export class Game {
   crashMult(now) { const c = this.meta.crash; return Math.exp(GROWTH * Math.max(0, now - c.startAt) / 1000); }
 
   ensureBots() {
-    if (!this.meta.settings.botsEnabled) return;
+    if (this.meta.settings.botsEnabled === false) return;
     const now = Date.now();
     const c = this.meta.crash;
     const a = this.meta.arena;
@@ -703,10 +706,11 @@ export class Game {
 
     if (!this.botState) this.botState = { lastCrashId: 0, lastArenaAt: 0 };
 
-    // Crash bots during betting phase
-    if (c && c.phase === 'bet' && this.botState.lastCrashId !== c.id) {
+    // Crash bots during betting phase (only add if no bots present yet for this round)
+    const hasCrashBot = Object.keys(c.bets || {}).some(k => k.startsWith('bot_'));
+    if (c && c.phase === 'bet' && !hasCrashBot) {
       this.botState.lastCrashId = c.id;
-      const count = 2 + Math.floor(rnd() * 4);
+      const count = 3 + Math.floor(rnd() * 3);
       const used = new Set();
       for (let i = 0; i < count; i++) {
         const idx = Math.floor(rnd() * BOT_NAMES.length);
@@ -714,18 +718,18 @@ export class Game {
         used.add(idx);
         const botId = 'bot_' + idx;
         const amt = Math.round((0.01 + rnd() * 0.49) * 100) / 100;
-        const auto = Math.round((1.25 + rnd() * 3.2) * 100) / 100;
+        const auto = Math.round((1.3 + rnd() * 3.5) * 100) / 100;
         c.bets[botId] = {
-          a: { amount: amt, shield: false, shieldFee: 0, auto, winAmount: 0, isBot: true, botName: BOT_NAMES[idx] },
+          a: { amount: amt, shield: false, shieldFee: 0, auto, winAmount: 0, isBot: true, botName: BOT_NAMES[idx], online: true },
           b: null
         };
       }
       this.saveMeta();
     }
 
-    // Arena bots (at most 1-2 bots if room has < 3 players, every ~9s)
-    if (a && Array.isArray(a.players) && a.players.length < 3 && now - this.botState.lastArenaAt > 9000) {
-      if (!a.endAt || a.endAt - now > 3000) {
+    // Arena bots (up to 2 bots if room has < 2 players or < 3 players, every ~5s)
+    if (a && Array.isArray(a.players) && a.players.length < 3 && now - this.botState.lastArenaAt > 5000) {
+      if (!a.endAt || a.endAt - now > 2500) {
         this.botState.lastArenaAt = now;
         const idx = Math.floor(rnd() * BOT_NAMES.length);
         const botId = 'bot_' + idx;
@@ -1009,13 +1013,18 @@ export class Game {
 
       case 'GET /api/state': {
         const playersList = [];
+        u.lastSeen = now;
+        this.touch(u);
         for (const [id, entry] of Object.entries(c.bets)) {
-          const pName = this.users[id]?.name || entry.a?.botName || entry.b?.botName || id;
+          const uObj = this.users[id];
+          const pName = uObj?.name || entry.a?.botName || entry.b?.botName || id;
+          const isOnline = id.startsWith('bot_') ? true : (uObj ? (now - Number(uObj.lastSeen || uObj.lastIp ? (uObj.lastSeen || now) : 0) < 12000) : false);
           if (entry.a) {
             playersList.push({
               name: `${pName} #1${entry.a.shield ? ' 🛡️' : ''}`,
               amount: entry.a.amount,
               cashed: entry.a.cashed || null,
+              online: isOnline,
               wonAmount: entry.a.cashed ? r4(entry.a.winAmount ?? entry.a.amount * entry.a.cashed) : null
             });
           }
@@ -1024,6 +1033,7 @@ export class Game {
               name: `${pName} #2${entry.b.shield ? ' 🛡️' : ''}`,
               amount: entry.b.amount,
               cashed: entry.b.cashed || null,
+              online: isOnline,
               wonAmount: entry.b.cashed ? r4(entry.b.winAmount ?? entry.b.amount * entry.b.cashed) : null
             });
           }
@@ -1448,6 +1458,29 @@ export class Game {
               gameLogs: (x.gameLogs || []).slice(0, 120)
             };
           }),
+          todaySummary: (() => {
+            const startOfDay = new Date();
+            startOfDay.setHours(0, 0, 0, 0);
+            const dayStartMs = startOfDay.getTime();
+
+            const todayDepositsList = (this.meta.deposits || []).filter(d => Number(d.at || 0) >= dayStartMs);
+            const todayDepositSum = r4(todayDepositsList.reduce((s, d) => s + Number(d.amount || 0), 0));
+
+            const todayWithdrawalsList = (this.meta.withdrawals || []).filter(w => Number(w.created || 0) >= dayStartMs && w.status !== 'rejected');
+            const todayWithdrawSum = r4(todayWithdrawalsList.reduce((s, w) => s + Number(w.gross || 0), 0));
+            const todayWithdrawNetSum = r4(todayWithdrawalsList.reduce((s, w) => s + Number(w.net || 0), 0));
+
+            return {
+              depositCount: todayDepositsList.length,
+              depositTotal: todayDepositSum,
+              withdrawCount: todayWithdrawalsList.length,
+              withdrawGrossTotal: todayWithdrawSum,
+              withdrawNetTotal: todayWithdrawNetSum,
+              netFlow: r4(todayDepositSum - todayWithdrawSum),
+              deposits: todayDepositsList.slice(0, 50),
+              withdrawals: todayWithdrawalsList.slice(0, 50)
+            };
+          })(),
           withdrawals: this.meta.withdrawals.slice(0, 100),
           deposits: this.meta.deposits.slice(0, 150),
           promoPool: r4(this.meta.promoPool || 0),
