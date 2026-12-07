@@ -222,11 +222,11 @@ input:focus{border-color:var(--acc2)}
         </div>
       </div>
       <div class="mut" style="margin-top:8px;direction:ltr;text-align:left;word-break:break-all">
-        Addr: <span id="tonAddrDisp">EQBmLDcxBiP21Vn4Jet3Th-DWyNl8JVmsbdAi8FvxHT38aiu</span>
+        Addr: <span id="tonAddrDisp">—</span>
         <button class="ghost" style="padding:3px 7px;font-size:11px;margin-right:4px" onclick="copyText($('tonAddrDisp').textContent,'آدرس کپی شد')">کپی</button>
       </div>
       <div class="mut" id="tonMemoRow" style="margin-top:4px;direction:ltr;text-align:left">
-        Memo: <b id="tonMemoDisp" style="color:var(--gold)">398101056984149</b>
+        Memo: <b id="tonMemoDisp" style="color:var(--gold)">ندارد</b>
         <button class="ghost" style="padding:3px 7px;font-size:11px;margin-right:4px" onclick="copyText($('tonMemoDisp').textContent,'ممو کپی شد')">کپی</button>
       </div>
       <hr style="border:0;border-top:1px solid rgba(255,255,255,.1);margin:12px 0">
@@ -270,6 +270,11 @@ input:focus{border-color:var(--acc2)}
     <div class="glass card" style="display:flex;justify-content:space-between;align-items:center">
       <div><h3 style="margin:0">🛠 پنل ادمین Tonia</h3><div class="mut">مدیریت کاربران، واریز و برداشت، رفرال و پیام‌ها</div></div>
       <div class="coins" dir="ltr">👥 <span id="acnt">0</span></div>
+    </div>
+    <div class="glass card" style="border-color:rgba(255,46,85,.45)">
+      <h3>🧹 ریست کامل موجودی، تراکنش‌ها و آدرس ولت (حفظ کاربران)</h3>
+      <div class="mut" style="margin-bottom:10px">موجودی همه کاربران صفر می‌شود؛ همه واریزها، برداشت‌ها، تاریخچه بازی‌ها و آدرس/ممو ولت پاک می‌شوند، اما حساب کاربران باقی می‌ماند.</div>
+      <button class="r" style="width:100%" onclick="adminResetAllData()">⚠️ صفر کردن همه و پاک‌سازی سوابق و ولت</button>
     </div>
     <div class="glass card"><h3>شارژ / کسر TON (تکی و همگانی)</h3><input id="aid" placeholder="آیدی عددی یا @یوزرنیم"><input id="aamt" type="number" step="0.01" placeholder="مقدار TON (منفی = کم کردن)" style="margin-top:8px"><input id="anote" placeholder="توضیح (اختیاری)" style="margin-top:8px">
       <div class="row" style="margin-top:8px"><button class="g" onclick="adminCoins()">اعمال به کاربر</button><button class="o" onclick="adminBulkCoins()">اعمال به همه</button><button class="ghost" onclick="adminHist()">📜 سابقه</button></div>
@@ -884,7 +889,8 @@ setUser=function(u){
   _origSetUser(u);
   if(u.botUsername){botUsername=cleanBotName(u.botUsername);$('botun').textContent='@'+botUsername}
   if(u.tonDeposit){
-    if($('tonAddrDisp'))$('tonAddrDisp').textContent=u.tonDeposit.address;
+    const aVal=String(u.tonDeposit.address||'').trim();
+    if($('tonAddrDisp'))$('tonAddrDisp').textContent=aVal||'تنظیم نشده';
     const mVal=String(u.tonDeposit.memo||'').trim();
     if($('tonMemoDisp'))$('tonMemoDisp').textContent=mVal||'ندارد';
     if($('tonMemoRow'))$('tonMemoRow').style.display=mVal?'block':'none';
@@ -1032,6 +1038,22 @@ function filterUsers(){const q=$('asr').value.trim().toLowerCase().replace(/^@/,
   $('ausers').innerHTML=L.slice(0,100).map(u=>`<div class="pl" onclick="showAdminUser('${u.id}')"><span>${esc(u.name)} <small class="mut">${u.username?'@'+esc(u.username)+' ':''}${u.id}</small></span><span>💎 ${fmt(u.coins)} TON${u.banned?' 🚫':''}</span></div>`).join('')}
 async function adminDm(){const r=await api('admin/dm',{id:$('aid').value,text:$('adm').value});toast(r.ok?'ارسال شد':'ارسال نشد')}
 async function adminBc(){const r=await api('admin/broadcast',{text:$('abc').value});toast('ارسال شد: '+r.sent)}
+async function adminResetAllData(){
+  if(!confirm('همه موجودی‌ها، واریزها، برداشت‌ها، سابقه‌ها و آدرس ولت پاک شوند و کاربران مثل روز اول (با موجودی 0) بمانند؟'))return;
+  try{
+    const r=await api('admin/reset_all',{});
+    if(r&&r.ok){
+      if($('tonAddrDisp'))$('tonAddrDisp').textContent='تنظیم نشده';
+      if($('tonMemoDisp'))$('tonMemoDisp').textContent='ندارد';
+      if($('tonMemoRow'))$('tonMemoRow').style.display='none';
+      toast(`ریست انجام شد (${r.usersCount||0} کاربر حفظ شدند)`);
+      await loadAdmin();
+      await poll();
+    }
+  }catch(e){
+    toast(e&&e.error?('خطا: '+e.error):'خطا در پاک‌سازی (نسخه جدید Worker را حتماً دیپلوی کنید)');
+  }
+}
 
 function renderBanners(b){
   if(!Array.isArray(b))return;
