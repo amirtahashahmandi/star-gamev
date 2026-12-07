@@ -521,13 +521,14 @@ export class Game {
       u = this.users[id] = {
         id, coins: 0, xp: 0, wagered: 0, won: 0, wins: 0,
         games: 0, bestMult: 0, lastWheel: 0, lastTag: 0, banned: false, created: Date.now(),
-        name: '', username: '', photo: '', txs: [], gameLogs: [],
+        name: '', username: '', photo: '', txs: [], gameLogs: [], supportMsgs: [],
         refBy: '', refCount: 0, refEarned: 0, streak: 0, bestStreak: 0,
         arenaEntries: 0, highMultStreak: 0, claimedMissions: [],
         lastIp: this.ctxIp || '', lastUa: this.ctxUa || ''
       };
       this.touch(u);
     }
+    if (!Array.isArray(u.supportMsgs)) u.supportMsgs = [];
     const name = [tg.first_name, tg.last_name].filter(Boolean).join(' ') || tg.username || id;
     const uname = tg.username || '';
     if (u.name !== name || u.username !== uname || (tg.photo_url && u.photo !== tg.photo_url)) {
@@ -600,6 +601,7 @@ export class Game {
       refEarned: r4(u.refEarned || 0),
       txs: (u.txs || []).slice(0, 40),
       gameLogs: (u.gameLogs || []).slice(0, 40),
+      supportMsgs: (u.supportMsgs || []).slice(0, 50),
       withdrawals: this.meta.withdrawals.filter(w => w.uid === u.id).slice(0, 20)
     };
   }
@@ -962,6 +964,18 @@ export class Game {
           const targetId = String(a[0] || '').trim();
           const replyText = m.text.replace(/^\/reply\s+\S+\s*/i, '').trim();
           if (targetId && replyText) {
+            const targetU = this.users[targetId];
+            if (targetU) {
+              if (!Array.isArray(targetU.supportMsgs)) targetU.supportMsgs = [];
+              targetU.supportMsgs.unshift({
+                id: 'sup_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                sender: 'admin',
+                text: replyText,
+                at: Date.now()
+              });
+              targetU.supportMsgs = targetU.supportMsgs.slice(0, 50);
+              this.touch(targetU);
+            }
             await this.tg('sendMessage', {
               chat_id: targetId,
               text: `💬 پاسخ پشتیبانی Tonia:\n${replyText}`
@@ -982,6 +996,18 @@ export class Game {
                 caption: m.caption ? `💬 پاسخ پشتیبانی Tonia:\n${m.caption}` : '💬 پاسخ پشتیبانی Tonia'
               });
             } else if (m.text) {
+              const targetU = this.users[match[1]];
+              if (targetU) {
+                if (!Array.isArray(targetU.supportMsgs)) targetU.supportMsgs = [];
+                targetU.supportMsgs.unshift({
+                  id: 'sup_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                  sender: 'admin',
+                  text: m.text,
+                  at: Date.now()
+                });
+                targetU.supportMsgs = targetU.supportMsgs.slice(0, 50);
+                this.touch(targetU);
+              }
               await this.tg('sendMessage', {
                 chat_id: match[1],
                 text: `💬 پاسخ پشتیبانی Tonia:\n${m.text}`
@@ -1183,6 +1209,31 @@ export class Game {
         return json(200, { ok: true, mult: slot.cashed, wonAmount: slot.winAmount });
       }
 
+      case 'POST /api/support/send': {
+        const msgText = String(body.text || '').trim();
+        if (!msgText) return bad('متن پیام را وارد کنید');
+        if (msgText.length > 2000) return bad('متن پیام بیش از حد طولانی است');
+        if (!Array.isArray(u.supportMsgs)) u.supportMsgs = [];
+        const entry = {
+          id: 'sup_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          sender: 'user',
+          text: msgText,
+          at: now
+        };
+        u.supportMsgs.unshift(entry);
+        u.supportMsgs = u.supportMsgs.slice(0, 50);
+        this.touch(u);
+        if (this.env.ADMIN_ID) {
+          const unameStr = u.username ? `@${u.username}` : 'ندارد';
+          const infoHeader = `📩 پیام جدید پشتیبانی:\nنام: ${u.name}\nیوزرنیم: ${unameStr}\nآیدی: ${u.id}\nموجودی: ${fmtTon(u.coins)} TON`;
+          await this.tg('sendMessage', {
+            chat_id: String(this.env.ADMIN_ID),
+            text: `${infoHeader}\n\nمتن پیام:\n${msgText}\n\n💡 برای پاسخ دادن، روی همین پیام Reply کنید یا بنویسید:\n/reply ${u.id} متن شما`
+          });
+        }
+        return json(200, { ok: true, message: entry, supportMsgs: u.supportMsgs.slice(0, 50) });
+      }
+
       case 'POST /api/mission/claim': {
         const mid = String(body.mission || '');
         const m = (this.meta.missionsConfig || []).find(x => x.id === mid && x.enabled !== false);
@@ -1225,8 +1276,9 @@ export class Game {
       case 'POST /api/ton/prepare': {
         const tonAmount = r4(body.tonAmount);
         const senderAddress = String(body.senderAddress || '').trim();
-        if (!isFinite(tonAmount) || tonAmount < MIN_BET || tonAmount > MAX_BET) {
-          return bad(`مبلغ واریز باید بین ${fmtTon(MIN_BET)} تا ${fmtTon(MAX_BET)} TON باشد`);
+        const MIN_DEP = 0.1;
+        if (!isFinite(tonAmount) || tonAmount < MIN_DEP || tonAmount > MAX_BET) {
+          return bad(`حداقل مبلغ واریز ${fmtTon(MIN_DEP)} TON و حداکثر ${fmtTon(MAX_BET)} TON است`);
         }
         const depAddr = this.meta.tonDeposit?.address || DEFAULT_TON_DEPOSIT_ADDR;
         const fullMemo = this.meta.tonDeposit && Object.prototype.hasOwnProperty.call(this.meta.tonDeposit, 'memo')
@@ -1347,7 +1399,8 @@ export class Game {
       case 'POST /api/withdraw': {
         const amount = r4(body.amount);
         const tonAddress = String(body.tonAddress || '').trim();
-        if (!isFinite(amount) || amount < 0.2) return bad('حداقل مبلغ برداشت 0.2 TON است');
+        const MIN_WD = 2.5;
+        if (!isFinite(amount) || amount < MIN_WD) return bad(`حداقل مبلغ برداشت ${fmtTon(MIN_WD)} TON است`);
         if (r4(u.coins) < amount) return bad('موجودی TON کافی نیست');
         const tax = r4(amount * 0.10);
         this.fundPromoPool(tax * 0.20);
@@ -1585,6 +1638,14 @@ export class Game {
           chat_id: t.id,
           text: `💬 پیام ادمین Tonia:\n${msgText}`
         });
+        if (!Array.isArray(t.supportMsgs)) t.supportMsgs = [];
+        t.supportMsgs.unshift({
+          id: 'sup_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          sender: 'admin',
+          text: msgText,
+          at: Date.now()
+        });
+        t.supportMsgs = t.supportMsgs.slice(0, 50);
         if (!sent) return bad('ارسال پیام در تلگرام ناموفق بود (ممکن است کاربر بات را بلاک کرده باشد)');
         if (!Array.isArray(t.txs)) t.txs = [];
         t.txs.unshift({
@@ -1729,6 +1790,16 @@ export class Game {
               tx.status = 'approved';
               tx.note = `${tx.note} • واریز TON تایید شد${adminNote ? ` • پیام ادمین: ${adminNote}` : ''}`;
             }
+            if (adminNote) {
+              if (!Array.isArray(targetUser.supportMsgs)) targetUser.supportMsgs = [];
+              targetUser.supportMsgs.unshift({
+                id: 'sup_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                sender: 'admin',
+                text: `تایید برداشت ${fmtTon(w.gross)} TON: ${adminNote}`,
+                at: now
+              });
+              targetUser.supportMsgs = targetUser.supportMsgs.slice(0, 50);
+            }
             this.touch(targetUser);
             const msgLines = [
               `✅ برداشت ${fmtTon(w.gross)} TON شما (خالص ${fmtTon(w.net)} TON پس از ۱۰٪ مالیات) تایید و واریز شد.`
@@ -1750,6 +1821,16 @@ export class Game {
               'withdraw_refund',
               `بازگشت وجه برداشت ردشده (${fmtTon(w.gross)} TON)${adminNote ? ` • پیام ادمین: ${adminNote}` : ''}`
             );
+            if (adminNote) {
+              if (!Array.isArray(targetUser.supportMsgs)) targetUser.supportMsgs = [];
+              targetUser.supportMsgs.unshift({
+                id: 'sup_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                sender: 'admin',
+                text: `رد برداشت ${fmtTon(w.gross)} TON: ${adminNote}`,
+                at: now
+              });
+              targetUser.supportMsgs = targetUser.supportMsgs.slice(0, 50);
+            }
             this.touch(targetUser);
             const msgLines = [
               `❌ درخواست برداشت ${fmtTon(w.gross)} TON شما رد شد و مبلغ به موجودی بازگشت.`

@@ -204,12 +204,12 @@ input:focus{border-color:var(--acc2)}
       <h3>💎 کیف TON</h3>
       <div style="font-size:32px;font-weight:900;color:var(--gold);text-align:center;margin-bottom:10px" dir="ltr">💎 <span id="w2">0</span> TON</div>
       <div class="row" style="margin-bottom:8px">
-        <button class="ghost" onclick="$('depTonAmt').value='0.05'">0.05</button>
         <button class="ghost" onclick="$('depTonAmt').value='0.1'">0.1</button>
         <button class="ghost" onclick="$('depTonAmt').value='0.5'">0.5</button>
+        <button class="ghost" onclick="$('depTonAmt').value='1'">1</button>
       </div>
       <div class="row">
-        <input id="depTonAmt" type="number" step="0.01" min="0.01" max="50" value="0.1" placeholder="مقدار TON">
+        <input id="depTonAmt" type="number" step="0.01" min="0.1" max="50" value="0.1" placeholder="مقدار TON (حداقل 0.1)">
         <button class="g" onclick="depositWithTonkeeper()">واریز TON</button>
       </div>
       <button class="ghost" style="width:100%;margin-top:8px" onclick="handleTonConnectClick()" id="tonConnectBtn">اتصال کیف‌پول Tonkeeper</button>
@@ -229,9 +229,9 @@ input:focus{border-color:var(--acc2)}
         <button class="ghost" style="padding:3px 7px;font-size:11px;margin-right:4px" onclick="copyText($('tonMemoDisp').textContent,'ممو کپی شد')">کپی</button>
       </div>
       <hr style="border:0;border-top:1px solid rgba(255,255,255,.1);margin:12px 0">
-      <div class="mut" style="margin-bottom:6px">برداشت TON (حداقل 0.2 TON • 10% مالیات)</div>
+      <div class="mut" style="margin-bottom:6px">برداشت TON (حداقل 2.5 TON • 10% مالیات)</div>
       <div class="row">
-        <input id="wdAmt" type="number" step="0.01" min="0.2" placeholder="مقدار برداشت (حداقل 0.2)">
+        <input id="wdAmt" type="number" step="0.01" min="2.5" placeholder="مقدار برداشت (حداقل 2.5)">
         <button class="o" onclick="requestWithdraw()">برداشت</button>
       </div>
       <input id="wdTon" type="text" placeholder="آدرس کیف‌پول TON مقصد" style="margin-top:8px;direction:ltr">
@@ -249,6 +249,16 @@ input:focus{border-color:var(--acc2)}
         <input id="refLink" readonly style="font-size:12px;direction:ltr" value="">
         <button class="g" style="flex:0 0 auto" onclick="copyRef()">کپی</button>
       </div>
+    </div>
+    <div class="glass card">
+      <h3>💬 پیام به پشتیبانی و تاریخچه پیام</h3>
+      <div class="mut" style="margin-bottom:8px">پیام خود را بفرستید تا مستقیم برای ادمین در ربات ارسال شود و پاسخ‌ها در تاریخچه نمایش داده شوند.</div>
+      <div class="row" style="margin-bottom:10px">
+        <input id="supInput" type="text" placeholder="متن پیام به پشتیبانی..." style="text-align:right">
+        <button class="g" style="flex:0 0 auto" onclick="sendSupportMsg()">ارسال</button>
+      </div>
+      <div class="mut" style="margin-bottom:6px;font-weight:700">تاریخچه پیام‌ها:</div>
+      <div id="supportHistory" style="max-height:220px;overflow-y:auto"></div>
     </div>
     <div class="glass card"><h3>🏷 جایزه‌ی اسم ربات</h3><div class="mut">آیدی بات (<b id="botun"></b>) را در اسم پروفایل تلگرام بگذار و هر ۲۴ ساعت جایزه بگیر.</div><button id="tbtn" class="o" style="width:100%;margin-top:10px" onclick="tag()">بررسی و دریافت جایزه</button></div>
     <div class="glass card"><h3>📊 آمار</h3><div class="stat" id="stats"></div></div>
@@ -711,9 +721,42 @@ async function connectTonWallet(){
 function startTonLoop(){clearInterval(tonPollTimer);let k=0;tonPollTimer=setInterval(async()=>{if(!activeTonOrder||++k>45)return clearInterval(tonPollTimer);await verifyTonNow(true)},4000)}
 async function verifyTonNow(silent=false){if(!activeTonOrder)return;try{const r=await api('ton/verify',{orderId:activeTonOrder.orderId,senderAddress:connectedTonAddress});if(r&&r.ok){clearInterval(tonPollTimer);$('tonPendingBox').style.display='none';activeTonOrder=null;toast(`💎 واریز ${fmt(r.tonPaid)} TON تایید شد!`);poll()}else if(!silent)toast(r.error||'هنوز تراکنش تایید نشده است')}catch{}}
 function reopenTonkeeperLink(){if(!activeTonOrder)return;const u=activeTonOrder.tonkeeperUniversal;if(tg&&tg.openLink)tg.openLink(u);else window.open(u,'_blank')}
-async function depositWithTonkeeper(){const tonAmount=Number($('depTonAmt').value||0);if(!(tonAmount>=0.01&&tonAmount<=50))return toast('مبلغ واریز باید بین 0.01 تا 50 TON باشد');try{const prep=await api('ton/prepare',{tonAmount,senderAddress:connectedTonAddress});prep.tonAmount=Number(prep.nanoAmount)/1e9;activeTonOrder=prep;$('tonPendingBox').style.display='block';$('tonPendingTxt').textContent=`در انتظار تایید... مبلغ دقیق ارسال: ${prep.tonAmount} TON`;startTonLoop();if(tonConnectUI&&tonConnectUI.connected){try{const txMsg={address:prep.address,amount:prep.nanoAmount};if(prep.payloadBoc)txMsg.payload=prep.payloadBoc;await tonConnectUI.sendTransaction({validUntil:Math.floor(Date.now()/1000)+600,messages:[txMsg]});setTimeout(()=>verifyTonNow(false),2500);return}catch{}}if(tg&&tg.openLink)tg.openLink(prep.tonkeeperUniversal);else window.open(prep.tonkeeperUniversal,'_blank')}catch{}}
-$('wdAmt')?.addEventListener('input',()=>{const v=Number($('wdAmt').value||0);if($('wdCalc'))$('wdCalc').textContent=`مالیات 10%: ${v>=0.2?fmt(v*0.1):0} TON • دریافتی خالص: ${v>=0.2?fmt(v*0.9):0} TON`});
-async function requestWithdraw(){const amount=Number($('wdAmt').value||0),tonAddress=String($('wdTon').value||'').trim();if(!(amount>=0.2))return toast('حداقل برداشت 0.2 TON است');try{await api('withdraw',{amount,tonAddress});$('wdAmt').value='';$('wdTon').value='';toast('درخواست برداشت ثبت شد');poll()}catch{}}
+async function depositWithTonkeeper(){const tonAmount=Number($('depTonAmt').value||0);if(!(tonAmount>=0.1&&tonAmount<=50))return toast('مبلغ واریز باید بین 0.1 تا 50 TON باشد');try{const prep=await api('ton/prepare',{tonAmount,senderAddress:connectedTonAddress});prep.tonAmount=Number(prep.nanoAmount)/1e9;activeTonOrder=prep;$('tonPendingBox').style.display='block';$('tonPendingTxt').textContent=`در انتظار تایید... مبلغ دقیق ارسال: ${prep.tonAmount} TON`;startTonLoop();if(tonConnectUI&&tonConnectUI.connected){try{const txMsg={address:prep.address,amount:prep.nanoAmount};if(prep.payloadBoc)txMsg.payload=prep.payloadBoc;await tonConnectUI.sendTransaction({validUntil:Math.floor(Date.now()/1000)+600,messages:[txMsg]});setTimeout(()=>verifyTonNow(false),2500);return}catch{}}if(tg&&tg.openLink)tg.openLink(prep.tonkeeperUniversal);else window.open(prep.tonkeeperUniversal,'_blank')}catch{}}
+$('wdAmt')?.addEventListener('input',()=>{const v=Number($('wdAmt').value||0);if($('wdCalc'))$('wdCalc').textContent=`مالیات 10%: ${v>=2.5?fmt(v*0.1):0} TON • دریافتی خالص: ${v>=2.5?fmt(v*0.9):0} TON`});
+
+function renderSupportMsgs(list){
+  const box=$('supportHistory'); if(!box) return;
+  if(!Array.isArray(list)||!list.length){
+    box.innerHTML='<div class="mut">هنوز پیامی ثبت نشده است.</div>';
+    return;
+  }
+  box.innerHTML=list.map(m=>{
+    const isAdmin=m.sender==='admin';
+    const d=new Date(m.at||Date.now());
+    const tm=d.toLocaleDateString('fa-IR')+' '+d.toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'});
+    return `<div class="pl" style="flex-direction:column;align-items:stretch;gap:4px;border-right:3px solid ${isAdmin?'var(--gold)':'var(--acc2)'}">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <b style="color:${isAdmin?'var(--gold)':'var(--acc2)'}">${isAdmin?'💬 پاسخ پشتیبانی':'👤 شما'}</b>
+        <span class="mut">${tm}</span>
+      </div>
+      <div style="font-size:13px;white-space:pre-wrap;word-break:break-word">${esc(m.text||'')}</div>
+    </div>`;
+  }).join('');
+}
+async function sendSupportMsg(){
+  const inp=$('supInput'); if(!inp) return;
+  const text=String(inp.value||'').trim();
+  if(!text) return toast('متن پیام را وارد کنید');
+  try{
+    const r=await api('support/send',{text});
+    inp.value='';
+    if(r&&r.supportMsgs) renderSupportMsgs(r.supportMsgs);
+    toast('✅ پیام شما به پشتیبانی ارسال شد');
+    poll();
+  }catch{}
+}
+
+async function requestWithdraw(){const amount=Number($('wdAmt').value||0),tonAddress=String($('wdTon').value||'').trim();if(!(amount>=2.5))return toast('حداقل برداشت 2.5 TON است');try{await api('withdraw',{amount,tonAddress});$('wdAmt').value='';$('wdTon').value='';toast('درخواست برداشت ثبت شد');poll()}catch{}}
 
 const _origSetUser=setUser;
 setUser=function(u){
@@ -727,6 +770,7 @@ setUser=function(u){
   }
   if($('refCnt'))$('refCnt').textContent=u.refCount||0;
   if($('refEarn'))$('refEarn').textContent=fmt(u.refEarned||0)+' TON';
+  renderSupportMsgs(u.supportMsgs||[]);
   updateRefLink();
 };
 
@@ -770,7 +814,7 @@ async function loadAdmin(){
   renderQueueChips('aqlist',s.queue||[]);
   AU=d.users||[];
   if($('adeposits'))$('adeposits').innerHTML=(d.deposits||[]).map(dep=>`<div class="pl" onclick="showAdminUser('${dep.uid}')"><div><div><b>${esc(dep.name||dep.uid)}</b> ${dep.username?`<small class="mut">@${esc(dep.username)}</small>`:''}</div><div class="mut">آیدی: <b>${dep.uid}</b> • ${new Date(dep.at||Date.now()).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})}</div></div><b class="pos">+${fmt(dep.amount)} TON</b></div>`).join('')||'<div class="mut">واریزی ثبت نشده است</div>';
-  if($('awithdrawals'))$('awithdrawals').innerHTML=(d.withdrawals||[]).filter(w=>w.status==='pending').map(w=>`<div class="pl" style="flex-direction:column;align-items:stretch;gap:6px"><div><b>${esc(w.name)}</b> (${w.uid}) • <b>${fmt(w.gross)} TON</b> (خالص ${fmt(w.net)} TON)</div><div class="mut" style="direction:ltr;text-align:right">${esc(w.tonAddress||'—')}</div><div class="row"><button class="g" style="padding:7px" onclick="decideWd('${w.id}','approve')">تایید</button><button class="r" style="padding:7px" onclick="decideWd('${w.id}','reject')">رد</button></div></div>`).join('')||'<div class="mut">درخواست برداشتی نیست</div>';
+  if($('awithdrawals'))$('awithdrawals').innerHTML=(d.withdrawals||[]).filter(w=>w.status==='pending').map(w=>`<div class="pl" style="flex-direction:column;align-items:stretch;gap:6px"><div><b>${esc(w.name)}</b> (${w.uid}) • <b>${fmt(w.gross)} TON</b> (خالص ${fmt(w.net)} TON)</div><div class="mut" style="direction:ltr;text-align:right">${esc(w.tonAddress||'—')}</div><input id="wdNote_${esc(w.id)}" type="text" placeholder="پیام به کاربر هنگام تایید یا رد (اختیاری)" style="text-align:right;padding:9px"><div class="row"><button class="g" style="padding:7px" onclick="decideWd('${w.id}','approve')">تایید و ارسال پیام</button><button class="r" style="padding:7px" onclick="decideWd('${w.id}','reject')">رد و ارسال پیام</button></div></div>`).join('')||'<div class="mut">درخواست برداشتی نیست</div>';
   filterUsers();
 }
 function showAdminUser(uid){
@@ -778,7 +822,7 @@ function showAdminUser(uid){
   const refs=(u.referrals||[]).map((r,idx)=>`<div class="pl" onclick="showAdminUser('${r.id}')"><span>${idx+1}. <b>${esc(r.name)}</b> <small class="mut">(${r.id})</small></span><span>💎 ${fmt(r.coins)} TON</span></div>`).join('')||'<div class="mut">زیرمجموعه‌ای ندارد</div>';
   if($('auserDetail'))$('auserDetail').innerHTML=`<div class="glass card" style="margin:0"><b>${esc(u.name)}</b> (${u.id}) • موجودی: <b style="color:var(--gold)">${fmt(u.coins)} TON</b> • رفرال: <b>${u.refCount||0}</b><div class="mut" style="margin:6px 0">زیرمجموعه‌ها:</div>${refs}</div>`;
 }
-async function decideWd(id,action){await api('admin/withdraw',{id,action});toast('ثبت شد');loadAdmin();poll()}
+async function decideWd(id,action){const note=String($('wdNote_'+id)?.value||'').trim();await api('admin/withdraw',{id,action,note});toast(note?'وضعیت ثبت و پیام ارسال شد':'ثبت شد');loadAdmin();poll()}
 async function adminCoins(){const r=await api('admin/coins',{id:$('aid').value,amount:$('aamt').value,note:$('anote').value});toast(`انجام شد ← ${fmt(r.coins)} TON`);loadAdmin();poll()}
 async function adminBulkCoins(){const amt=Number($('aamt').value);if(!amt)return toast('مقدار TON را وارد کنید');if(!confirm(`مقدار ${amt} TON به همه کاربران اعمال شود؟`))return;const r=await api('admin/bulk_coins',{amount:amt,note:$('anote').value});toast(`به ${r.updatedCount} کاربر اعمال شد`);loadAdmin();poll()}
 async function adminAddQueue(inpId){const v=Number($(inpId).value);if(!(v>=1&&v<=1000))return toast('ضریب بین 1 تا 1000 وارد کنید');const r=await api('admin/queue',{value:v});$(inpId).value='';renderQueueChips('aqlist',r.queue);renderQueueChips('cqlist',r.queue);toast('به صف اضافه شد');poll()}
