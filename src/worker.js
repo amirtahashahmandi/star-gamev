@@ -150,7 +150,7 @@ export class Game {
   async load() {
     const s = this.state.storage;
     this.meta = (await s.get('meta')) || {
-      settings: { minMult: 1.0, maxMult: 25, edge: 0.08, greed: 0.42, queue: [], startCoins: 0 },
+      settings: { minMult: 1.0, maxMult: 25, edge: 0.14, greed: 0.72, queue: [], startCoins: 0 },
       tonDeposit: { address: DEFAULT_TON_DEPOSIT_ADDR, memo: DEFAULT_TON_DEPOSIT_MEMO },
       missionsConfig: defaultMissionsConfig(),
       promoPool: 1.0,
@@ -163,7 +163,7 @@ export class Game {
       tonOrders: []
     };
     this.meta.settings.startCoins = 0;
-    if (this.meta.settings.greed === undefined) this.meta.settings.greed = 0.42;
+    if (this.meta.settings.greed === undefined) this.meta.settings.greed = 0.72;
     if (!this.meta.tonDeposit || !this.meta.tonDeposit.address) {
       this.meta.tonDeposit = { address: DEFAULT_TON_DEPOSIT_ADDR, memo: DEFAULT_TON_DEPOSIT_MEMO };
     }
@@ -175,7 +175,11 @@ export class Game {
     if (!Array.isArray(this.meta.deposits)) this.meta.deposits = [];
     if (!Array.isArray(this.meta.usedTonTxs)) this.meta.usedTonTxs = [];
     if (!Array.isArray(this.meta.tonOrders)) this.meta.tonOrders = [];
-    if (!this.meta.crash) this.meta.crash = { phase: 'bet', id: 1, betEnd: Date.now() + BET_MS, startAt: 0, crashAt: 0, endAt: 0, bets: {} };
+    if (!this.meta.crash) {
+      this.meta.crash = { phase: 'bet', id: 1, betEnd: Date.now() + BET_MS, startAt: 0, crashAt: 0, endAt: 0, bets: {}, bots: [] };
+      this.spawnCrashBots(this.meta.crash);
+    }
+    if (!Array.isArray(this.meta.crash.bots)) this.meta.crash.bots = [];
 
     if (!this.meta.arena || !Array.isArray(this.meta.arena.players)) {
       this.meta.arena = { players: [], endAt: 0, last: null };
@@ -578,24 +582,31 @@ export class Game {
   nextCrashPoint() {
     const s = this.meta.settings;
     if (s.queue.length) { const v = s.queue.shift(); this.saveMeta(); return v; }
-    const greed = Math.max(0, Math.min(1, Number(s.greed ?? 0.42)));
-    const edge = Math.max(0.02, Math.min(0.35, Number(s.edge ?? 0.08)));
+    const greed = Math.max(0, Math.min(1, Number(s.greed ?? 0.72)));
+    const edge = Math.max(0.02, Math.min(0.35, Number(s.edge ?? 0.14)));
+    // الگوریتم ضد-سود سنگین و طمع‌دهنده:
+    // اکثر راندها تا محدوده 1.45x - 2.35x بالا می‌روند تا بازیکن وسوسه شود بماند، اما درست قبل از 2x-2.5x می‌سوزد
+    // هر چند دست یک‌بار یک ضریب وسوسه‌انگیز (3.5x تا 6.5x) می‌دهد تا طمع نگه دارد، و ضریب‌های خیلی بالا به‌شدت نادرند
     const r = Math.random();
     let m;
-    if (r < 0.22) {
-      m = Math.random() < 0.35
-        ? 1.01 + Math.random() * 0.13
-        : 1.15 + Math.random() * 0.30;
-    } else if (r < 0.22 + (1 - 0.22) * (0.68 + greed * 0.18)) {
-      m = 1.45 + Math.pow(Math.random(), 1.55) * 1.95;
-    } else if (r < 0.96) {
-      m = 3.4 + Math.pow(Math.random(), 2.1) * 4.1;
+    if (r < 0.30) {
+      // ریزش زودهنگام برای جمع‌کردن شرط‌های طمع‌کارانه
+      m = Math.random() < 0.45
+        ? 1.00 + Math.random() * 0.14
+        : 1.15 + Math.random() * 0.28;
+    } else if (r < 0.30 + (1 - 0.30) * (0.76 + greed * 0.14)) {
+      // بازه طمع اصلی: بالا می‌رود ولی اغلب بین 1.45x تا 2.40x متوقف می‌شود
+      m = 1.44 + Math.pow(Math.random(), 1.85) * 1.15;
+    } else if (r < 0.975) {
+      // ضریب وسوسه‌انگیز میانی (طمع‌دهنده برای دست‌های بعدی بدون ضرر سنگین به بانک)
+      m = 2.65 + Math.pow(Math.random(), 2.35) * 3.45;
     } else {
-      m = 7.5 + Math.pow(Math.random(), 2.8) * 8.5;
+      // فقط 2.5% شانس ضریب بالا (6.2x تا 12.5x) تا بانک بازی همیشه در سود بماند
+      m = 6.2 + Math.pow(Math.random(), 3.2) * 6.3;
     }
     const maxCap = Math.min(Number(s.maxMult) || 25, 25);
     const minFloor = Math.max(1.0, Number(s.minMult) || 1.0);
-    m = Math.min(Math.max(m * (1 - edge * 0.25), minFloor), maxCap);
+    m = Math.min(Math.max(m * (1 - edge * 0.35), minFloor), maxCap);
     return Math.max(1.0, Math.round(m * 100) / 100);
   }
 
@@ -659,9 +670,47 @@ export class Game {
 
   crashMult(now) { const c = this.meta.crash; return Math.exp(GROWTH * Math.max(0, now - c.startAt) / 1000); }
 
+  spawnCrashBots(c) {
+    const names = [
+      'Amir', 'Reza', 'Sina', 'Mahan', 'Parsa', 'Kian', 'Nima', 'Arash', 'Pouya', 'Ali',
+      'Mehdi', 'Hossein', 'Navid', 'Milad', 'Omid', 'Erfan', 'Danial', 'Alireza', 'Saman', 'Matin',
+      'امیر', 'رضا', 'سینا', 'ماهان', 'پارسا', 'کیان', 'نیما', 'آرش', 'پویا', 'علی',
+      'مهدی', 'نوید', 'میلاد', 'امید', 'عرفان', 'دانیال', 'سارا', 'نازنین', 'رویا', 'هستی',
+      'CryptoKing', 'TonHunter', 'Mr_Wolf', 'Sniper021', 'NightRider', 'ViperX', 'GoldStar', 'Shadow77',
+      'Arian', 'Shayan', 'Behnam', 'Farhad', 'Kourosh', 'Taha', 'Matin021', 'TonMaster'
+    ];
+    const pool = [...names].sort(() => Math.random() - 0.5);
+    const count = 3 + Math.floor(Math.random() * 8); // بین 3 تا 10 نفر
+    const now = Date.now();
+    const betWindow = Math.max(1200, (c.betEnd || (now + BET_MS)) - now);
+    const bots = [];
+
+    for (let i = 0; i < count; i++) {
+      const baseName = pool[i % pool.length];
+      const rawAmt = 0.01 + Math.pow(Math.random(), 1.65) * 2.49;
+      const amount = Math.max(0.01, Math.min(2.5, Math.round(rawAmt * 100) / 100));
+      const shield = Math.random() < 0.16;
+      const targetMult = Math.round((1.18 + Math.pow(Math.random(), 1.45) * 3.6) * 100) / 100;
+      const joinAt = now + Math.floor(Math.random() * betWindow * 0.85);
+      bots.push({
+        name: `${baseName} #1${shield ? ' 🛡️' : ''}`,
+        amount,
+        targetMult,
+        joinAt,
+        cashed: null,
+        wonAmount: null
+      });
+    }
+    c.bots = bots;
+  }
+
   advance() {
     const now = Date.now(), c = this.meta.crash;
     for (let i = 0; i < 6; i++) {
+      if (c.phase === 'bet' && (!Array.isArray(c.bots) || c.bots.length === 0)) {
+        this.spawnCrashBots(c);
+        this.saveMeta();
+      }
       if (c.phase === 'bet' && now >= c.betEnd) {
         if (!Object.keys(c.bets).length && now - c.betEnd > 15000) {
           c.betEnd = now + BET_MS; this.saveMeta(); break;
@@ -688,12 +737,27 @@ export class Game {
               }
             }
           }
+          for (const b of (c.bots || [])) {
+            if (!b.cashed && b.targetMult <= c.crashAt) {
+              b.cashed = b.targetMult;
+              b.wonAmount = r4(b.amount * b.cashed);
+            }
+          }
           this.meta.history.unshift(c.crashAt);
           this.meta.history = this.meta.history.slice(0, 30);
           c.phase = 'crashed'; c.endAt = t;
           this.saveMeta(); continue;
         }
         const m = this.crashMult(now);
+        let botsChanged = false;
+        for (const b of (c.bots || [])) {
+          if (!b.cashed && m >= b.targetMult && b.targetMult <= c.crashAt) {
+            b.cashed = b.targetMult;
+            b.wonAmount = r4(b.amount * b.cashed);
+            botsChanged = true;
+          }
+        }
+        if (botsChanged) this.saveMeta();
         for (const [uid, entry] of Object.entries(c.bets)) {
           const u = this.users[uid];
           if (!u) continue;
@@ -713,6 +777,7 @@ export class Game {
         c.id++; c.phase = 'bet';
         c.betEnd = Math.max(c.endAt + CRASHED_MS + BET_MS, now + (now - c.endAt > 60000 ? BET_MS : 0));
         c.bets = {};
+        this.spawnCrashBots(c);
         this.saveMeta(); continue;
       }
       break;
@@ -952,6 +1017,16 @@ export class Game {
             });
           }
         }
+        for (const b of (c.bots || [])) {
+          if (c.phase === 'bet' && now < b.joinAt) continue;
+          playersList.push({
+            name: b.name,
+            amount: b.amount,
+            cashed: b.cashed || null,
+            wonAmount: b.cashed ? r4(b.wonAmount ?? b.amount * b.cashed) : null
+          });
+        }
+        playersList.sort((x, y) => Number(y.amount || 0) - Number(x.amount || 0));
 
         const roundTop3 = playersList
           .filter(p => p.cashed && Number(p.wonAmount || 0) > 0)
