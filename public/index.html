@@ -224,7 +224,7 @@ input:focus{border-color:var(--acc2)}
         Addr: <span id="tonAddrDisp">EQBmLDcxBiP21Vn4Jet3Th-DWyNl8JVmsbdAi8FvxHT38aiu</span>
         <button class="ghost" style="padding:3px 7px;font-size:11px;margin-right:4px" onclick="copyText($('tonAddrDisp').textContent,'آدرس کپی شد')">کپی</button>
       </div>
-      <div class="mut" style="margin-top:4px;direction:ltr;text-align:left">
+      <div class="mut" id="tonMemoRow" style="margin-top:4px;direction:ltr;text-align:left">
         Memo: <b id="tonMemoDisp" style="color:var(--gold)">398101056984149</b>
         <button class="ghost" style="padding:3px 7px;font-size:11px;margin-right:4px" onclick="copyText($('tonMemoDisp').textContent,'ممو کپی شد')">کپی</button>
       </div>
@@ -711,7 +711,7 @@ async function connectTonWallet(){
 function startTonLoop(){clearInterval(tonPollTimer);let k=0;tonPollTimer=setInterval(async()=>{if(!activeTonOrder||++k>45)return clearInterval(tonPollTimer);await verifyTonNow(true)},4000)}
 async function verifyTonNow(silent=false){if(!activeTonOrder)return;try{const r=await api('ton/verify',{orderId:activeTonOrder.orderId,senderAddress:connectedTonAddress});if(r&&r.ok){clearInterval(tonPollTimer);$('tonPendingBox').style.display='none';activeTonOrder=null;toast(`💎 واریز ${fmt(r.tonPaid)} TON تایید شد!`);poll()}else if(!silent)toast(r.error||'هنوز تراکنش تایید نشده است')}catch{}}
 function reopenTonkeeperLink(){if(!activeTonOrder)return;const u=activeTonOrder.tonkeeperUniversal;if(tg&&tg.openLink)tg.openLink(u);else window.open(u,'_blank')}
-async function depositWithTonkeeper(){const tonAmount=Number($('depTonAmt').value||0);if(!(tonAmount>=0.01&&tonAmount<=50))return toast('مبلغ واریز باید بین 0.01 تا 50 TON باشد');try{const prep=await api('ton/prepare',{tonAmount,senderAddress:connectedTonAddress});prep.tonAmount=Number(prep.nanoAmount)/1e9;activeTonOrder=prep;$('tonPendingBox').style.display='block';$('tonPendingTxt').textContent=`در انتظار تایید... مبلغ دقیق ارسال: ${prep.tonAmount} TON`;startTonLoop();if(tonConnectUI&&tonConnectUI.connected){try{await tonConnectUI.sendTransaction({validUntil:Math.floor(Date.now()/1000)+600,messages:[{address:prep.address,amount:prep.nanoAmount,payload:prep.payloadBoc}]});setTimeout(()=>verifyTonNow(false),2500);return}catch{}}if(tg&&tg.openLink)tg.openLink(prep.tonkeeperUniversal);else window.open(prep.tonkeeperUniversal,'_blank')}catch{}}
+async function depositWithTonkeeper(){const tonAmount=Number($('depTonAmt').value||0);if(!(tonAmount>=0.01&&tonAmount<=50))return toast('مبلغ واریز باید بین 0.01 تا 50 TON باشد');try{const prep=await api('ton/prepare',{tonAmount,senderAddress:connectedTonAddress});prep.tonAmount=Number(prep.nanoAmount)/1e9;activeTonOrder=prep;$('tonPendingBox').style.display='block';$('tonPendingTxt').textContent=`در انتظار تایید... مبلغ دقیق ارسال: ${prep.tonAmount} TON`;startTonLoop();if(tonConnectUI&&tonConnectUI.connected){try{const txMsg={address:prep.address,amount:prep.nanoAmount};if(prep.payloadBoc)txMsg.payload=prep.payloadBoc;await tonConnectUI.sendTransaction({validUntil:Math.floor(Date.now()/1000)+600,messages:[txMsg]});setTimeout(()=>verifyTonNow(false),2500);return}catch{}}if(tg&&tg.openLink)tg.openLink(prep.tonkeeperUniversal);else window.open(prep.tonkeeperUniversal,'_blank')}catch{}}
 $('wdAmt')?.addEventListener('input',()=>{const v=Number($('wdAmt').value||0);if($('wdCalc'))$('wdCalc').textContent=`مالیات 10%: ${v>=0.2?fmt(v*0.1):0} TON • دریافتی خالص: ${v>=0.2?fmt(v*0.9):0} TON`});
 async function requestWithdraw(){const amount=Number($('wdAmt').value||0),tonAddress=String($('wdTon').value||'').trim();if(!(amount>=0.2))return toast('حداقل برداشت 0.2 TON است');try{await api('withdraw',{amount,tonAddress});$('wdAmt').value='';$('wdTon').value='';toast('درخواست برداشت ثبت شد');poll()}catch{}}
 
@@ -719,7 +719,12 @@ const _origSetUser=setUser;
 setUser=function(u){
   _origSetUser(u);
   if(u.botUsername){botUsername=cleanBotName(u.botUsername);$('botun').textContent='@'+botUsername}
-  if(u.tonDeposit){if($('tonAddrDisp'))$('tonAddrDisp').textContent=u.tonDeposit.address;if($('tonMemoDisp'))$('tonMemoDisp').textContent=u.tonDeposit.memo}
+  if(u.tonDeposit){
+    if($('tonAddrDisp'))$('tonAddrDisp').textContent=u.tonDeposit.address;
+    const mVal=String(u.tonDeposit.memo||'').trim();
+    if($('tonMemoDisp'))$('tonMemoDisp').textContent=mVal||'ندارد';
+    if($('tonMemoRow'))$('tonMemoRow').style.display=mVal?'block':'none';
+  }
   if($('refCnt'))$('refCnt').textContent=u.refCount||0;
   if($('refEarn'))$('refEarn').textContent=fmt(u.refEarned||0)+' TON';
   updateRefLink();

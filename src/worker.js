@@ -196,6 +196,8 @@ export class Game {
     }
     if (!this.meta.tonDeposit || !this.meta.tonDeposit.address) {
       this.meta.tonDeposit = { address: DEFAULT_TON_DEPOSIT_ADDR, memo: DEFAULT_TON_DEPOSIT_MEMO };
+    } else if (this.meta.tonDeposit.memo === undefined) {
+      this.meta.tonDeposit.memo = '';
     }
     if (!Array.isArray(this.meta.banners) || this.meta.banners.length < 2) {
       this.meta.banners = [
@@ -497,7 +499,7 @@ export class Game {
       if (valNano !== exactNano) continue;
 
       const msgText = String(inMsg.message || '').trim();
-      const matchedMemo = msgText === expectedMemo;
+      const matchedMemo = !expectedMemo || msgText === expectedMemo;
       if (!matchedMemo) continue;
 
       return {
@@ -1227,11 +1229,13 @@ export class Game {
           return bad(`مبلغ واریز باید بین ${fmtTon(MIN_BET)} تا ${fmtTon(MAX_BET)} TON باشد`);
         }
         const depAddr = this.meta.tonDeposit?.address || DEFAULT_TON_DEPOSIT_ADDR;
-        const fullMemo = String(this.meta.tonDeposit?.memo || DEFAULT_TON_DEPOSIT_MEMO).trim();
+        const fullMemo = this.meta.tonDeposit && Object.prototype.hasOwnProperty.call(this.meta.tonDeposit, 'memo')
+          ? String(this.meta.tonDeposit.memo || '').trim()
+          : DEFAULT_TON_DEPOSIT_MEMO;
         let nanoAmount;
         do { nanoAmount = String(Math.round(tonAmount * 1e9) + 1 + Math.floor(rnd() * 99999)); }
         while (this.meta.tonOrders.some(o => o.nanoAmount === nanoAmount && o.status === 'pending'));
-        const payloadBoc = textCommentToBocBase64(fullMemo);
+        const payloadBoc = fullMemo ? textCommentToBocBase64(fullMemo) : undefined;
         const orderId = 'ton_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
         const order = {
           id: orderId,
@@ -1249,8 +1253,9 @@ export class Game {
         this.meta.tonOrders = this.meta.tonOrders.slice(0, 250);
         this.saveMeta();
 
-        const tonkeeperUniversal = `https://app.tonkeeper.com/transfer/${depAddr}?amount=${nanoAmount}&text=${encodeURIComponent(fullMemo)}`;
-        const tonDeepLink = `ton://transfer/${depAddr}?amount=${nanoAmount}&text=${encodeURIComponent(fullMemo)}`;
+        const memoQuery = fullMemo ? `&text=${encodeURIComponent(fullMemo)}` : '';
+        const tonkeeperUniversal = `https://app.tonkeeper.com/transfer/${depAddr}?amount=${nanoAmount}${memoQuery}`;
+        const tonDeepLink = `ton://transfer/${depAddr}?amount=${nanoAmount}${memoQuery}`;
 
         return json(200, {
           ok: true,
@@ -1640,7 +1645,6 @@ export class Game {
         const address = String(body.address || '').trim();
         const memo = String(body.memo || '').trim();
         if (!address || address.length < 10) return bad('آدرس TON معتبر وارد کنید');
-        if (!memo) return bad('ممو (Memo) معتبر وارد کنید');
         this.meta.tonDeposit = { address, memo };
         this.saveMeta();
         return json(200, { ok: true, tonDeposit: this.meta.tonDeposit });
