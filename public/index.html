@@ -321,6 +321,16 @@ input:focus{border-color:var(--acc2)}
       <button class="g" style="width:100%;margin-bottom:10px" onclick="adminAddMission()">➕ افزودن ماموریت</button>
       <div id="adminMissionsList"></div>
     </div>
+    <div class="glass card"><h3>🔒 شرایط برداشت (قابل تنظیم توسط ادمین)</h3>
+      <label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13px;cursor:pointer"><input type="checkbox" id="wrFirstMatch" checked style="width:auto;box-shadow:none"> برداشت اول باید حداقل برابر با واریز باشد</label>
+      <div class="row" style="margin-bottom:8px">
+        <div><div class="mut" style="margin-bottom:4px">ضریب واریز برای برداشت اول</div><input id="wrFirstMult" type="number" step="0.1" min="0.1" max="20" value="1"></div>
+        <div><div class="mut" style="margin-bottom:4px">حداقل برداشت (TON)</div><input id="wrMinTon" type="number" step="0.1" min="0.1" max="1000" value="2.5"></div>
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13px;cursor:pointer"><input type="checkbox" id="wrReqWager" checked style="width:auto;box-shadow:none"> الزام گردش واریز در بازی قبل از برداشت</label>
+      <div style="margin-bottom:10px"><div class="mut" style="margin-bottom:4px">ضریب گردش واریز (مثلاً 1 یعنی ۱ برابر واریزی)</div><input id="wrWagerMult" type="number" step="0.1" min="0.1" max="50" value="1"></div>
+      <button class="g" style="width:100%" onclick="adminSaveWithdrawRules()">💾 ذخیره شرایط برداشت</button>
+    </div>
     <div class="glass card"><h3>⚙️ تنظیمات بازی و کاربران فیک (خودکار)</h3>
       <div class="row" style="margin-bottom:8px"><input id="smax" type="number" step="1" min="2" max="1000" placeholder="حداکثر ضریب (تا 1000)"><input id="sedge" type="number" step="0.01" min="0.01" max="0.10" placeholder="سهم خانه (0.01 تا 0.10)"></div>
       <label style="display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:13px;cursor:pointer"><input type="checkbox" id="sbots" checked style="width:auto;box-shadow:none"> فعال‌سازی کاربران فیک در کرش و آرنا</label>
@@ -905,6 +915,12 @@ async function loadAdmin(){
   if($('sbotsMaxAmt'))$('sbotsMaxAmt').value=bc.maxAmount??0.5;
   if($('sbotsNames'))$('sbotsNames').value=Array.isArray(bc.names)?bc.names.join('، '):'';
   if($('sbonus'))$('sbonus').value=Number(s.depositBonusPct||0);
+  const wr=s.withdrawRules||{};
+  if($('wrFirstMatch'))$('wrFirstMatch').checked=(wr.firstWithdrawMatchDeposit!==false);
+  if($('wrFirstMult'))$('wrFirstMult').value=wr.firstWithdrawDepositMult??1;
+  if($('wrMinTon'))$('wrMinTon').value=wr.minWithdrawTon??2.5;
+  if($('wrReqWager'))$('wrReqWager').checked=(wr.requireDepositWager!==false);
+  if($('wrWagerMult'))$('wrWagerMult').value=wr.depositWagerMult??1;
   if($('adminMissionsList')){
     const mc=d.missionsConfig||[];
     $('adminMissionsList').innerHTML=mc.map(m=>`<div class="pl"><span><b>${esc(m.title)}</b> <small class="mut">(${m.target} • +${fmt(m.reward)} TON)</small></span><span style="display:flex;gap:6px"><button class="ghost" style="padding:4px 8px;font-size:11px" onclick="adminToggleMission('${esc(m.id)}')">${m.enabled===false?'فعال':'غیرفعال'}</button><button class="r" style="padding:4px 8px;font-size:11px" onclick="adminRemoveMission('${esc(m.id)}')">حذف</button></span></div>`).join('')||'<div class="mut">ماموریتی نیست</div>';
@@ -996,6 +1012,19 @@ async function adminSaveBanner(){
   await poll();
 }
 async function adminSaveDepositBonus(){const pct=Number($('sbonus')?.value||0);await api('admin/settings',{depositBonusPct:pct,notify:true});toast(pct>0?`بونوس ${pct}% فعال و اطلاع‌رسانی شد`:'بونوس واریز غیرفعال شد');loadAdmin();poll()}
+async function adminSaveWithdrawRules(){
+  const withdrawRules={
+    firstWithdrawMatchDeposit:!!$('wrFirstMatch')?.checked,
+    firstWithdrawDepositMult:Number($('wrFirstMult')?.value??1),
+    minWithdrawTon:Number($('wrMinTon')?.value??2.5),
+    requireDepositWager:!!$('wrReqWager')?.checked,
+    depositWagerMult:Number($('wrWagerMult')?.value??1)
+  };
+  await api('admin/settings',{withdrawRules,notify:false});
+  toast('شرایط برداشت ذخیره شد');
+  await loadAdmin();
+  await poll();
+}
 async function adminAddMission(){const title=$('mTitle')?.value.trim(),type=$('mType')?.value,target=Number($('mTarget')?.value||1),reward=Number($('mReward')?.value||0.01);if(!title)return toast('عنوان ماموریت را وارد کنید');await api('admin/mission_add',{title,type,target,reward});if($('mTitle'))$('mTitle').value='';toast('ماموریت اضافه شد');loadAdmin();poll()}
 async function adminRemoveMission(id){await api('admin/mission_remove',{id});toast('ماموریت حذف شد');loadAdmin();poll()}
 async function adminToggleMission(id){await api('admin/mission_toggle',{id});toast('وضعیت ماموریت تغییر کرد');loadAdmin();poll()}

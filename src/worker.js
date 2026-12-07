@@ -7,15 +7,45 @@ const FEE = 0.05, ARENA_WAIT = 20000, ARENA_MAX = 50;
 const MIN_BET = 0.01;
 const MAX_BET = 50;
 
-// House edge is the only advantage the house has. Every outcome comes from the secure random generator.
-const CRASH_EDGE = 0.04, GAME_EDGE = 0.04, MINES_CAP = 25;
+// House edge + enticing outer multipliers with house-favorable center weights
+const CRASH_EDGE = 0.06, GAME_EDGE = 0.06, MINES_CAP = 25;
 const MINES_CHOICES = [1, 3, 5, 10];
-// 8 rows, about 96% return to player on every risk level
 const PLINKO = {
-  low: [5.6, 2, 1.1, 0.95, 0.5, 0.95, 1.1, 2, 5.6],
-  mid: [12, 3, 1.2, 0.7, 0.4, 0.7, 1.2, 3, 12],
-  high: [25, 4, 1.5, 0.3, 0.2, 0.3, 1.5, 4, 25]
+  low: [6.5, 2.2, 1.1, 0.85, 0.45, 0.85, 1.1, 2.2, 6.5],
+  mid: [15, 3.4, 1.25, 0.6, 0.35, 0.6, 1.25, 3.4, 15],
+  high: [35, 5.2, 1.6, 0.25, 0.15, 0.25, 1.6, 5.2, 35]
 };
+const PLINKO_WEIGHTS = [1, 4, 14, 28, 42, 28, 14, 4, 1];
+
+const DEFAULT_WITHDRAW_RULES = {
+  firstWithdrawMatchDeposit: true,
+  firstWithdrawDepositMult: 1,
+  requireDepositWager: true,
+  depositWagerMult: 1,
+  minWithdrawTon: 2.5
+};
+
+function normalizeWithdrawRules(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  return {
+    firstWithdrawMatchDeposit: r.firstWithdrawMatchDeposit !== false,
+    firstWithdrawDepositMult: Math.max(0.1, Math.min(20, Number(r.firstWithdrawDepositMult ?? 1))),
+    requireDepositWager: r.requireDepositWager !== false,
+    depositWagerMult: Math.max(0.1, Math.min(50, Number(r.depositWagerMult ?? 1))),
+    minWithdrawTon: Math.max(0.1, Math.min(1000, r4(Number(r.minWithdrawTon ?? 2.5))))
+  };
+}
+
+function pickWeightedIndex(weights) {
+  const total = weights.reduce((s, x) => s + Math.max(0, Number(x || 0)), 0);
+  if (total <= 0) return Math.floor(rnd() * weights.length);
+  let pick = rnd() * total;
+  for (let i = 0; i < weights.length; i++) {
+    pick -= Math.max(0, Number(weights[i] || 0));
+    if (pick <= 0) return i;
+  }
+  return weights.length - 1;
+}
 // daily wheel: [prize, probability]
 const WHEEL = [[0.01, 0.70], [0.02, 0.22], [0.03, 0.08]];
 const rnd = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
@@ -211,6 +241,7 @@ export class Game {
       this.meta.settings.botsEnabled = true;
     }
     this.meta.settings.botsConfig = normalizeBotsConfig(this.meta.settings.botsConfig);
+    this.meta.settings.withdrawRules = normalizeWithdrawRules(this.meta.settings.withdrawRules);
     if (!Array.isArray(this.meta.settings.queue)) {
       this.meta.settings.queue = [];
     }
@@ -427,6 +458,44 @@ export class Game {
     };
   }
 
+  checkWithdrawalEligibility(u, amount) {
+    const rules = normalizeWithdrawRules(this.meta.settings?.withdrawRules);
+    const audit = this.auditUser(u);
+    const prevWithdrawalsCount = (u.txs || []).filter(
+      t => t.source === 'withdraw' && t.status !== 'rejected'
+    ).length;
+
+    const reqFirstDeposit = rules.firstWithdrawMatchDeposit && prevWithdrawalsCount === 0
+      ? r4(amount * rules.firstWithdrawDepositMult)
+      : 0;
+    const reqWager = rules.requireDepositWager
+      ? r4(audit.tonDeposits * rules.depositWagerMult)
+      : 0;
+
+    const errors = [];
+    if (reqFirstDeposit > 0 && audit.tonDeposits < reqFirstDeposit) {
+      errors.push(
+        `برای برداشت اول باید حداقل ${fmtTon(reqFirstDeposit)} TON واریز تاییدشده داشته باشید (واریز فعلی: ${fmtTon(audit.tonDeposits)} TON)`
+      );
+    }
+    if (reqWager > 0 && audit.wagered < reqWager) {
+      errors.push(
+        `برای برداشت باید حداقل ${fmtTon(reqWager)} TON در بازی‌ها گردش دهید (گردش فعلی: ${fmtTon(audit.wagered)} TON)`
+      );
+    }
+
+    return {
+      ok: errors.length === 0,
+      errors,
+      rules,
+      reqFirstDeposit,
+      reqWager,
+      tonDeposits: audit.tonDeposits,
+      wagered: audit.wagered,
+      isFirstWithdraw: prevWithdrawalsCount === 0
+    };
+  }
+
   assessWithdrawalRisk(u, amount) {
     const a = this.auditUser(u);
     const reasons = [...a.flags];
@@ -609,6 +678,7 @@ export class Game {
       missions: activeMissions,
       promoPool: r4(this.meta.promoPool || 0),
       limits: { minBet: MIN_BET, maxBet: MAX_BET },
+      withdrawEligibility: this.checkWithdrawalEligibility(u, 0),
       wheelIn: Math.max(0, u.lastWheel + DAY - Date.now()),
       wheelShares: Math.min(2, Number(u.wheelShares || 0)),
       tagIn: Math.max(0, u.lastTag + DAY - Date.now()),
@@ -1413,9 +1483,15 @@ export class Game {
       case 'POST /api/withdraw': {
         const amount = r4(body.amount);
         const tonAddress = String(body.tonAddress || '').trim();
-        const MIN_WD = 2.5;
-        if (!isFinite(amount) || amount < MIN_WD) return bad(`حداقل مبلغ برداشت ${fmtTon(MIN_WD)} TON است`);
+        const wdRules = normalizeWithdrawRules(S.withdrawRules);
+        if (!isFinite(amount) || amount < wdRules.minWithdrawTon) {
+          return bad(`حداقل مبلغ برداشت ${fmtTon(wdRules.minWithdrawTon)} TON است`);
+        }
         if (r4(u.coins) < amount) return bad('موجودی TON کافی نیست');
+        const elig = this.checkWithdrawalEligibility(u, amount);
+        if (!elig.ok) {
+          return bad(elig.errors.join(' | '));
+        }
         const tax = r4(amount * 0.10);
         this.fundPromoPool(tax * 0.20);
         const net = r4(amount - tax);
@@ -1502,8 +1578,19 @@ export class Game {
         }
         if (amt > r4(u.coins + 1e-9)) return bad('موجودی TON کافی نیست');
         this.applyBalance(u, -amt, 'plinko_bet', `شرط پلینکو (${fmtTon(amt)} TON)`, 'completed', { countWager: true });
-        const path = Array.from({ length: 8 }, () => rnd() < 0.5 ? 0 : 1);
-        const mult = table[path.reduce((x, y) => x + y, 0)];
+        const binIdx = pickWeightedIndex(PLINKO_WEIGHTS);
+        const path = [];
+        let onesLeft = binIdx;
+        for (let step = 0; step < 8; step++) {
+          const remSlots = 8 - step;
+          if (onesLeft > 0 && (rnd() < onesLeft / remSlots)) {
+            path.push(1);
+            onesLeft--;
+          } else {
+            path.push(0);
+          }
+        }
+        const mult = table[binIdx];
         const payout = r4(amt * mult);
         this.applyBalance(u, payout, 'plinko_win', `برد پلینکو ${mult}x`, 'completed', { countWon: true });
         u.games++;
@@ -1632,7 +1719,7 @@ export class Game {
           },
           banners: this.meta.banners || [],
           missionsConfig: this.meta.missionsConfig || [],
-          settings: { ...S, startCoins: 0 }
+          settings: { ...S, withdrawRules: normalizeWithdrawRules(S.withdrawRules), startCoins: 0 }
         });
       }
 
@@ -1885,6 +1972,12 @@ export class Game {
         }
         if (body.depositBonusPct !== undefined) {
           S.depositBonusPct = Math.max(0, Math.min(100, Number(body.depositBonusPct || 0)));
+        }
+        if (body.withdrawRules !== undefined) {
+          S.withdrawRules = normalizeWithdrawRules({
+            ...(S.withdrawRules || {}),
+            ...body.withdrawRules
+          });
         }
         S.startCoins = 0;
         if (body.promoPool !== undefined && Number(body.promoPool) >= 0) this.meta.promoPool = r4(Number(body.promoPool));
