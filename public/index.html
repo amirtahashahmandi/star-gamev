@@ -179,6 +179,7 @@ input:focus{border-color:var(--acc2)}
       <div class="gc g-arena" onclick="openScr('arena')"><span class="live">LIVE</span><div class="t"><b>آرنا</b><span>توپ کجا می‌ایستد؟</span></div><svg class="ic"><use href="#i-arena"/></svg></div>
       <div class="gc g-plinko" onclick="openScr('plinko')"><div class="t"><b>پلینکو</b><span>توپ را رها کن</span></div><svg class="ic"><use href="#i-plinko"/></svg></div>
       <div class="gc g-mines" onclick="openScr('mines')"><div class="t"><b>مینز</b><span>از مین‌ها دور بمان</span></div><svg class="ic"><use href="#i-mine"/></svg></div>
+      <div class="gc g-wheel wide" onclick="openScr('wheel')"><div class="t"><b>گردونه‌ی شانس</b><span>هر روز بچرخان و جایزه TON بگیر</span></div><svg class="ic"><use href="#i-wheel"/></svg></div>
     </div>
   </div>
 
@@ -381,6 +382,20 @@ input:focus{border-color:var(--acc2)}
 <!-- WHEEL SCREEN -->
 <div class="scr" id="s-wheel"><div>
   <div class="bk"><button class="ghost" onclick="closeScr()">‹ بازگشت</button><b>🎡 گردونه‌ی شانس</b></div>
+  <div id="wheelShareGate" class="glass card" style="text-align:center;border-color:rgba(255,206,69,.5);margin-bottom:16px">
+    <div style="font-size:40px;margin-bottom:6px">📤</div>
+    <h3 style="justify-content:center;font-size:17px;margin-bottom:6px">تایید ارسال لینک ربات برای ۲ نفر</h3>
+    <div class="mut" style="font-size:13px;line-height:1.8;margin-bottom:12px">
+      لطفاً لینک ربات را برای <b>۲ نفر</b> در تلگرام ارسال کنید.<br>
+      پس از ارسال، تایید انجام می‌شود و گردونه برای چرخاندن باز خواهد شد.
+    </div>
+    <div style="display:flex;justify-content:center;gap:10px;margin-bottom:14px">
+      <span id="wShareStep1" class="chip" style="padding:6px 14px;font-size:13px">نفر اول: ⏳</span>
+      <span id="wShareStep2" class="chip" style="padding:6px 14px;font-size:13px">نفر دوم: ⏳</span>
+    </div>
+    <button id="wShareBtn" class="o" style="width:100%;font-size:16px;padding:14px" onclick="shareBotForWheel()">📤 ارسال کردن لینک ربات (<span id="wShareCntTxt">0</span>/2)</button>
+    <div id="wShareStatus" class="mut" style="margin-top:8px">برای باز شدن دکمه چرخش، ۲ بار ارسال را انجام دهید</div>
+  </div>
   <div class="glass card" style="text-align:center">
     <div class="wwrap"><div class="wrim" id="wrim"></div><canvas id="wheel" width="640" height="640"></canvas><div class="pointer"></div><div class="hub">💎</div></div>
     <button id="wbtn" class="o" style="width:100%;font-size:17px;padding:15px" onclick="spin()">بچرخان</button>
@@ -488,7 +503,7 @@ function setUser(u){me=u;$('nm').textContent=$('nm2').textContent=u.name;
   const T=[0,50,150,400,900,1800,3500,7000,14000,30000,1e9],lo=T[u.level-1]||0,hi=T[u.level];$('xp').style.width=Math.min(100,(u.xp-lo)/(hi-lo)*100)+'%';
   $('stats').innerHTML=[['بازی‌ها',u.games],['برد',u.wins],['بیشترین ضریب',u.bestMult+'x'],['در گردش',fmt(u.wagered)],['مجموع برد',fmt(u.won)],['XP',u.xp]].map(a=>`<div><b>${a[1]}</b><small>${a[0]}</small></div>`).join('');
   if(u.isAdmin){$('admtab').style.display='';}
-  $('wbtn').disabled=u.wheelIn>0;$('wbtn').textContent=u.wheelIn>0?'بعدی: '+ms2t(u.wheelIn):'بچرخان';
+  updateWheelGateUI(u);
   $('tbtn').disabled=u.tagIn>0;$('tbtn').textContent=u.tagIn>0?'بعدی: '+ms2t(u.tagIn):'بررسی و دریافت جایزه';
   renderMissions(u.missions||[])}
 
@@ -638,8 +653,80 @@ function drawWheel(){const c=$('wheel'),x=c.getContext('2d'),n=SEG.length,a=2*Ma
     x.save();x.translate(R,R);x.rotate(i*a+a/2);x.textAlign='right';x.textBaseline='middle';x.fillStyle='#fff';x.shadowColor='rgba(0,0,0,.6)';x.shadowBlur=6;
     if(s.g){x.font='52px sans-serif';x.fillText(s.g,298,0);x.font='800 22px sans-serif';x.fillStyle='#ffce45';x.fillText(s.p,232,0)}else{x.font='900 40px sans-serif';x.fillText(String(s.v),292,0)}
     if(s.l){x.font='24px sans-serif';x.fillText('🔒',132,0)}x.restore()})}
-async function spin(){try{const r=await api('wheel',{});const n=SEG.length,a=360/n;let idx=[];SEG.forEach((s,i)=>!s.l&&s.v===r.prize&&idx.push(i));
-  if(!idx.length){SEG[0].v=r.prize;idx=[0];drawWheel()} // older server may pay another amount: always show the real prize
+let wheelShareBusy=false;
+function updateWheelGateUI(u){
+  if(!u)return;
+  const shares=Math.min(2,Number(u.wheelShares||0));
+  const unlocked=shares>=2;
+  const gate=$('wheelShareGate');
+  if(gate)gate.style.display=unlocked?'none':'block';
+  if($('wShareCntTxt'))$('wShareCntTxt').textContent=shares;
+  if($('wShareStep1')){
+    $('wShareStep1').textContent=shares>=1?'نفر اول: تایید شد ✅':'نفر اول: ⏳';
+    $('wShareStep1').className='chip '+(shares>=1?'t1':'');
+  }
+  if($('wShareStep2')){
+    $('wShareStep2').textContent=shares>=2?'نفر دوم: تایید شد ✅':'نفر دوم: ⏳';
+    $('wShareStep2').className='chip '+(shares>=2?'t1':'');
+  }
+  if($('wShareStatus')){
+    $('wShareStatus').textContent=unlocked?'تایید شد! حالا می‌توانید گردونه را بچرخانید':'برای باز شدن دکمه چرخش، لینک ربات را برای ۲ نفر بفرستید';
+  }
+  if(u.wheelIn>0){
+    $('wbtn').disabled=true;
+    $('wbtn').textContent='بعدی: '+ms2t(u.wheelIn);
+  }else if(!unlocked){
+    $('wbtn').disabled=true;
+    $('wbtn').textContent='🔒 ابتدا برای ۲ نفر ارسال کنید ('+shares+'/2)';
+  }else{
+    $('wbtn').disabled=false;
+    $('wbtn').textContent='بچرخان';
+  }
+}
+async function shareBotForWheel(){
+  if(wheelShareBusy||!me)return;
+  wheelShareBusy=true;
+  const btn=$('wShareBtn');
+  if(btn)btn.disabled=true;
+  try{
+    const b=cleanBotName(botUsername||me.botUsername||'');
+    const link=b?`https://t.me/${b}?start=ref_${me.id}`:`${location.origin}/?ref=ref_${me.id}`;
+    const shareText='💎 بیا توی بازی Tonia و جایزه TON ببر!';
+    const tgShareUrl=`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(shareText)}`;
+    if(tg&&typeof tg.openTelegramLink==='function'){
+      tg.openTelegramLink(tgShareUrl);
+    }else if(tg&&typeof tg.openLink==='function'){
+      tg.openLink(tgShareUrl);
+    }else{
+      window.open(tgShareUrl,'_blank');
+    }
+    if($('wShareStatus'))$('wShareStatus').textContent='در حال بررسی و تایید ارسال...';
+    await new Promise(res=>setTimeout(res,2200));
+    const r=await api('wheel/share',{});
+    if(r&&me){
+      me.wheelShares=r.wheelShares;
+      updateWheelGateUI(me);
+      if(r.unlocked){
+        SND.win();
+        toast('✅ ارسال برای ۲ نفر تایید شد! گردونه باز شد');
+      }else{
+        SND.coin();
+        toast(`✅ ارسال ${r.wheelShares} از 2 تایید شد. برای نفر بعدی ارسال را بزنید`);
+      }
+    }
+    poll();
+  }catch{}finally{
+    wheelShareBusy=false;
+    if(btn)btn.disabled=false;
+  }
+}
+async function spin(){
+  if(me&&Number(me.wheelShares||0)<2){
+    toast('ابتدا لینک ربات را برای ۲ نفر ارسال کنید');
+    return;
+  }
+  try{const r=await api('wheel',{});const n=SEG.length,a=360/n;let idx=[];SEG.forEach((s,i)=>!s.l&&s.v===r.prize&&idx.push(i));
+  if(!idx.length){SEG[0].v=r.prize;idx=[0];drawWheel()}
   const i=idx[Math.floor(Math.random()*idx.length)];
   rot+=360*6+((270-(i*a+a/2))-(rot%360)+360)%360;$('wheel').style.transform=`rotate(${rot}deg)`;$('wbtn').disabled=true;
   let k=0,gap=70;(function tk(){SND.tick();gap*=1.09;if(++k<26)setTimeout(tk,gap)})();
@@ -868,8 +955,7 @@ async function adminHist(){const u=AU.find(x=>x.id===$('aid').value||('@'+x.user
 async function adminBan(b){await api('admin/ban',{id:$('aid').value,banned:b});toast('انجام شد');loadAdmin()}
 async function adminSettings(){
   const rawNames=String($('sbotsNames')?.value||'');
-  const names=rawNames.split(/[,،
-]+/).map(x=>x.trim()).filter(Boolean);
+  const names=rawNames.split(/[,،\n]+/).map(x=>x.trim()).filter(Boolean);
   const botsConfig={
     names,
     minCount:Number($('sbotsMinCnt')?.value??3),

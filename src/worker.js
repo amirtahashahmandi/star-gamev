@@ -543,7 +543,7 @@ export class Game {
         games: 0, bestMult: 0, lastWheel: 0, lastTag: 0, banned: false, created: Date.now(),
         name: '', username: '', photo: '', txs: [], gameLogs: [], supportMsgs: [],
         refBy: '', refCount: 0, refEarned: 0, streak: 0, bestStreak: 0,
-        arenaEntries: 0, highMultStreak: 0, claimedMissions: [],
+        arenaEntries: 0, highMultStreak: 0, claimedMissions: [], wheelShares: 0,
         lastIp: this.ctxIp || '', lastUa: this.ctxUa || ''
       };
       this.touch(u);
@@ -610,6 +610,7 @@ export class Game {
       promoPool: r4(this.meta.promoPool || 0),
       limits: { minBet: MIN_BET, maxBet: MAX_BET },
       wheelIn: Math.max(0, u.lastWheel + DAY - Date.now()),
+      wheelShares: Math.min(2, Number(u.wheelShares || 0)),
       tagIn: Math.max(0, u.lastTag + DAY - Date.now()),
       isAdmin: u.id === String(this.env.ADMIN_ID),
       botUsername: rawBot,
@@ -1454,13 +1455,22 @@ export class Game {
         return json(200, { ok: true, withdrawal: item });
       }
 
+      case 'POST /api/wheel/share': {
+        const cur = Math.min(2, Number(u.wheelShares || 0));
+        u.wheelShares = Math.min(2, cur + 1);
+        this.touch(u);
+        return json(200, { ok: true, wheelShares: u.wheelShares, unlocked: u.wheelShares >= 2 });
+      }
+
       case 'POST /api/wheel': {
         if (now < u.lastWheel + DAY) return bad('هنوز زمان چرخش نرسیده');
+        if (Number(u.wheelShares || 0) < 2) return bad('ابتدا لینک ربات را برای ۲ نفر ارسال کنید');
         let roll = rnd();
         const v = (WHEEL.find(([, p]) => (roll -= p) < 0) || WHEEL[0])[0];
         const paid = this.payoutFromPool(u, v, `جایزه گردونه روزانه (${fmtTon(v)} TON)`, 'wheel');
         if (paid <= 0) return bad('بودجه جایزه روزانه فعلاً تکمیل شده است');
         u.lastWheel = now;
+        u.wheelShares = 0;
         this.addXp(u, 0.25);
         this.addGameLog(u, 'wheel', `جایزه گردونه روزانه`, paid);
         this.touch(u);
