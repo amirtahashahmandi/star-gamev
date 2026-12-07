@@ -4,69 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Tonia</title>
-<script src="https://unpkg.com/@tonconnect/ui@2.0.9/dist/tonconnect-ui.min.js">
-let botUsername='', tonConnectUI=null, connectedTonAddress='', activeTonOrder=null, tonPollTimer=null;
-const REF_PARAM=new URLSearchParams(location.search).get('ref')||(tg&&tg.initDataUnsafe&&tg.initDataUnsafe.start_param)||'';
-function cleanBotName(s){return String(s||'').trim().replace(/^@+/,'')}
-function copyText(t,m){navigator.clipboard?.writeText(String(t||''));toast('✅ '+(m||'کپی شد'))}
-function updateRefLink(){if(!me)return;const b=cleanBotName(botUsername||me.botUsername||'');if($('refLink'))$('refLink').value=b?`https://t.me/${b}?start=ref_${me.id}`:`${location.origin}/?ref=ref_${me.id}`}
-function copyRef(){copyText($('refLink').value,'لینک دعوت کپی شد')}
-function initTonConnect(){try{if(!window.TON_CONNECT_UI||tonConnectUI)return;tonConnectUI=new TON_CONNECT_UI.TonConnectUI({manifestUrl:`${location.origin}/tonconnect-manifest.json`});tonConnectUI.onStatusChange(w=>{connectedTonAddress=(w&&w.account&&w.account.address)||'';if($('tonConnectBtn'))$('tonConnectBtn').textContent=connectedTonAddress?('متصل: '+connectedTonAddress.slice(0,6)+'...'+connectedTonAddress.slice(-5)):'اتصال کیف‌پول Tonkeeper'})}catch{}}
-async function connectTonWallet(){if(!tonConnectUI)initTonConnect();if(tonConnectUI)try{await tonConnectUI.openModal()}catch{}}
-function startTonLoop(){clearInterval(tonPollTimer);let k=0;tonPollTimer=setInterval(async()=>{if(!activeTonOrder||++k>45)return clearInterval(tonPollTimer);await verifyTonNow(true)},4000)}
-async function verifyTonNow(silent=false){if(!activeTonOrder)return;try{const r=await api('ton/verify',{orderId:activeTonOrder.orderId,senderAddress:connectedTonAddress});if(r&&r.ok){clearInterval(tonPollTimer);$('tonPendingBox').style.display='none';activeTonOrder=null;toast(`💎 واریز ${fmt(r.tonPaid)} TON تایید شد!`);poll()}else if(!silent)toast(r.error||'هنوز تراکنش تایید نشده است')}catch{}}
-function reopenTonkeeperLink(){if(!activeTonOrder)return;const u=activeTonOrder.tonkeeperUniversal;if(tg&&tg.openLink)tg.openLink(u);else window.open(u,'_blank')}
-async function depositWithTonkeeper(){const tonAmount=Number($('depTonAmt').value||0);if(!(tonAmount>=0.01&&tonAmount<=50))return toast('مبلغ واریز باید بین 0.01 تا 50 TON باشد');try{const prep=await api('ton/prepare',{tonAmount,senderAddress:connectedTonAddress});activeTonOrder=prep;$('tonPendingBox').style.display='block';$('tonPendingTxt').textContent=`در انتظار تایید ${fmt(prep.tonAmount)} TON...`;startTonLoop();if(tonConnectUI&&tonConnectUI.connected){try{await tonConnectUI.sendTransaction({validUntil:Math.floor(Date.now()/1000)+600,messages:[{address:prep.address,amount:prep.nanoAmount,payload:prep.payloadBoc}]});setTimeout(()=>verifyTonNow(false),2500);return}catch{}}if(tg&&tg.openLink)tg.openLink(prep.tonkeeperUniversal);else window.open(prep.tonkeeperUniversal,'_blank')}catch{}}
-$('wdAmt')?.addEventListener('input',()=>{const v=Number($('wdAmt').value||0);if($('wdCalc'))$('wdCalc').textContent=`مالیات 10%: ${v>=0.2?fmt(v*0.1):0} TON • دریافتی خالص: ${v>=0.2?fmt(v*0.9):0} TON`});
-async function requestWithdraw(){const amount=Number($('wdAmt').value||0),tonAddress=String($('wdTon').value||'').trim();if(!(amount>=0.2))return toast('حداقل برداشت 0.2 TON است');try{await api('withdraw',{amount,tonAddress});$('wdAmt').value='';$('wdTon').value='';toast('درخواست برداشت ثبت شد');poll()}catch{}}
-
-const _origSetUser=setUser;
-setUser=function(u){
-  _origSetUser(u);
-  if(u.botUsername){botUsername=cleanBotName(u.botUsername);$('botun').textContent='@'+botUsername}
-  if(u.tonDeposit){if($('tonAddrDisp'))$('tonAddrDisp').textContent=u.tonDeposit.address;if($('tonMemoDisp'))$('tonMemoDisp').textContent=u.tonDeposit.memo}
-  if($('refCnt'))$('refCnt').textContent=u.refCount||0;
-  if($('refEarn'))$('refEarn').textContent=fmt(u.refEarned||0)+' TON';
-  updateRefLink();
-};
-
-const TX={crash_bet:['🚀','شرط کرش'],crash_win:['🚀','برد کرش'],arena_join:['⚔️','ورود آرنا'],arena_win:['🏆','برد آرنا'],wheel:['🎡','گردونه'],tag:['🏷','جایزه‌ی اسم'],bonus:['🎁','هدیه'],ton_deposit:['💎','واریز TON'],withdraw:['💸','برداشت TON'],withdraw_refund:['↩️','برگشت برداشت'],referral:['🤝','پاداش رفرال'],admin_coins:['🛠️','تغییر ادمین'],admin_add:['➕','شارژ ادمین'],admin_sub:['➖','کسر ادمین']};
-function ledgerHtml(tx){return (tx||[]).map(t=>{const amt=t.amt!==undefined?t.amt:(t.amount||0),ts=t.t||t.at||Date.now(),bal=t.bal!==undefined?t.bal:(t.after||0);const m=TX[t.type]||['•',t.source||t.type||'تراکنش'],d=new Date(ts);return `<div class="hrow"><div style="font-size:22px">${m[0]}</div><div class="grow"><div class="nm">${m[1]}${t.note&&t.note!==m[1]?' <span class="mut">'+esc(t.note)+'</span>':''}</div><div class="mut">${d.toLocaleDateString('fa-IR')} ${d.toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})}</div></div><div style="text-align:left"><b class="${amt>=0?'pos':'neg'}">${amt>=0?'+':''}${fmt(amt)} TON</b><div class="mut">موجودی ${fmt(bal)} TON</div></div></div>`}).join('')||'<div class="mut">سابقه‌ای نیست</div>'}
-async function openLedger(){$('ltitle').textContent='📜 سابقه‌ی مالی';const d=await api('state');$('lbody').innerHTML=ledgerHtml(d.user.txs||[]);openScr('ledger')}
-
-async function lbTab(k,b){lbKey=k;document.querySelectorAll('#p-lb .sub button').forEach(x=>x.classList.remove('on'));if(b)b.classList.add('on');
-  const d=await api('leaderboard');$('lbbox').innerHTML=d[k].map((u,i)=>`<div class="lb"><span class="rk">${i<3?['🥇','🥈','🥉'][i]:i+1}</span><div class="av" style="width:34px;height:34px;font-size:14px">${avHtml(u)}</div><span class="grow nm">${esc(u.name)} <span class="mut">Lv${u.level}</span></span><b style="color:var(--gold)">${fmt(u.value)} TON</b></div>`).join('')||'<div class="mut">هنوز داده‌ای نیست</div>'}
-
-let AU=[];
-async function loadAdmin(){
-  const d=await api('admin/users');const s=d.settings;
-  $('smin').value=s.minMult;$('smax').value=s.maxMult;$('sedge').value=s.edge;$('sstart').value=s.startCoins||0;$('aq').value=(s.queue||[]).join(' ');
-  AU=d.users||[];
-  if($('adeposits'))$('adeposits').innerHTML=(d.deposits||[]).map(dep=>`<div class="pl" onclick="showAdminUser('${dep.uid}')"><div><div><b>${esc(dep.name||dep.uid)}</b> ${dep.username?`<small class="mut">@${esc(dep.username)}</small>`:''}</div><div class="mut">آیدی: <b>${dep.uid}</b> • ${new Date(dep.at||Date.now()).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})}</div></div><b class="pos">+${fmt(dep.amount)} TON</b></div>`).join('')||'<div class="mut">واریزی ثبت نشده است</div>';
-  if($('awithdrawals'))$('awithdrawals').innerHTML=(d.withdrawals||[]).filter(w=>w.status==='pending').map(w=>`<div class="pl" style="flex-direction:column;align-items:stretch;gap:6px"><div><b>${esc(w.name)}</b> (${w.uid}) • <b>${fmt(w.gross)} TON</b> (خالص ${fmt(w.net)} TON)</div><div class="mut" style="direction:ltr;text-align:right">${esc(w.tonAddress||'—')}</div><div class="row"><button class="g" style="padding:7px" onclick="decideWd('${w.id}','approve')">تایید</button><button class="r" style="padding:7px" onclick="decideWd('${w.id}','reject')">رد</button></div></div>`).join('')||'<div class="mut">درخواست برداشتی نیست</div>';
-  filterUsers();
-}
-function showAdminUser(uid){
-  const u=AU.find(x=>x.id===uid);if(!u)return;$('aid').value=u.id;
-  const refs=(u.referrals||[]).map((r,idx)=>`<div class="pl" onclick="showAdminUser('${r.id}')"><span>${idx+1}. <b>${esc(r.name)}</b> <small class="mut">(${r.id})</small></span><span>💎 ${fmt(r.coins)} TON</span></div>`).join('')||'<div class="mut">زیرمجموعه‌ای ندارد</div>';
-  if($('auserDetail'))$('auserDetail').innerHTML=`<div class="glass card" style="margin:0"><b>${esc(u.name)}</b> (${u.id}) • موجودی: <b style="color:var(--gold)">${fmt(u.coins)} TON</b> • رفرال: <b>${u.refCount||0}</b><div class="mut" style="margin:6px 0">زیرمجموعه‌ها:</div>${refs}</div>`;
-}
-async function decideWd(id,action){await api('admin/withdraw',{id,action});toast('ثبت شد');loadAdmin();poll()}
-async function adminCoins(){const r=await api('admin/coins',{id:$('aid').value,amount:$('aamt').value,note:$('anote').value});toast(`انجام شد ← ${fmt(r.coins)} TON`);loadAdmin();poll()}
-async function adminHist(){const u=AU.find(x=>x.id===$('aid').value||('@'+x.username)===$('aid').value);if(!u)return toast('کاربر را انتخاب کنید');$('ltitle').textContent='📜 '+u.name;$('lbody').innerHTML=ledgerHtml(u.txs||[]);openScr('ledger')}
-async function adminBan(b){await api('admin/ban',{id:$('aid').value,banned:b});toast('انجام شد');loadAdmin()}
-async function adminQueue(){await api('admin/queue',{queue:$('aq').value.split(/[\s,]+/).filter(Boolean)});toast('صف ذخیره شد')}
-async function adminSettings(){await api('admin/settings',{minMult:$('smin').value,maxMult:$('smax').value,edge:$('sedge').value,startCoins:0});toast('ذخیره شد')}
-function filterUsers(){const q=$('asr').value.trim().toLowerCase().replace(/^@/,'');const L=AU.filter(u=>!q||(u.name+' '+u.username+' '+u.id).toLowerCase().includes(q));$('acnt').textContent=AU.length;
-  $('ausers').innerHTML=L.slice(0,100).map(u=>`<div class="pl" onclick="showAdminUser('${u.id}')"><span>${esc(u.name)} <small class="mut">${u.username?'@'+esc(u.username)+' ':''}${u.id}</small></span><span>💎 ${fmt(u.coins)} TON${u.banned?' 🚫':''}</span></div>`).join('')}
-async function adminDm(){const r=await api('admin/dm',{id:$('aid').value,text:$('adm').value});toast(r.ok?'ارسال شد':'ارسال نشد')}
-async function adminBc(){const r=await api('admin/broadcast',{text:$('abc').value});toast('ارسال شد: '+r.sent)}
-
-async function poll(){try{const d=await api('state');st=d;syncT=Date.now();setUser(d.user);renderCrash();if(scr==='arena'||!poll.a){renderArena();poll.a=1}}catch{}}
-api('me').then(d=>{if(d&&d.user)setUser(d.user);botUsername=cleanBotName(d.botUsername||'');$('botun').textContent='@'+(botUsername||'—');updateRefLink();initTonConnect()}).catch(()=>{});
-poll();setInterval(poll,400);setInterval(()=>{if(st&&scr==='arena')renderArena()},250);
-
-</script>
+<script src="https://unpkg.com/@tonconnect/ui@2.0.9/dist/tonconnect-ui.min.js"></script>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 :root{
@@ -585,6 +523,68 @@ async function spin(){try{const r=await api('wheel',{});const n=SEG.length,a=360
   let k=0;const tk=setInterval(()=>{SND.tick();if(++k>40)clearInterval(tk)},110);
   setTimeout(()=>{SND.win(r.prize>=0.1);confetti(r.prize>=0.1?160:70,true);toast('🎉 '+fmt(r.prize)+' TON برنده شدی!');poll()},4700)}catch{}}
 async function tag(){try{const r=await api('tag',{});SND.win();toast('🎁 '+fmt(r.prize)+' TON دریافت شد');poll()}catch{}}
+
+/* ---------- wallet, admin, polling ---------- */
+let botUsername='', tonConnectUI=null, connectedTonAddress='', activeTonOrder=null, tonPollTimer=null;
+const REF_PARAM=new URLSearchParams(location.search).get('ref')||(tg&&tg.initDataUnsafe&&tg.initDataUnsafe.start_param)||'';
+function cleanBotName(s){return String(s||'').trim().replace(/^@+/,'')}
+function copyText(t,m){navigator.clipboard?.writeText(String(t||''));toast('✅ '+(m||'کپی شد'))}
+function updateRefLink(){if(!me)return;const b=cleanBotName(botUsername||me.botUsername||'');if($('refLink'))$('refLink').value=b?`https://t.me/${b}?start=ref_${me.id}`:`${location.origin}/?ref=ref_${me.id}`}
+function copyRef(){copyText($('refLink').value,'لینک دعوت کپی شد')}
+function initTonConnect(){try{if(!window.TON_CONNECT_UI||tonConnectUI)return;tonConnectUI=new TON_CONNECT_UI.TonConnectUI({manifestUrl:`${location.origin}/tonconnect-manifest.json`});tonConnectUI.onStatusChange(w=>{connectedTonAddress=(w&&w.account&&w.account.address)||'';if($('tonConnectBtn'))$('tonConnectBtn').textContent=connectedTonAddress?('متصل: '+connectedTonAddress.slice(0,6)+'...'+connectedTonAddress.slice(-5)):'اتصال کیف‌پول Tonkeeper'})}catch{}}
+async function connectTonWallet(){if(!tonConnectUI)initTonConnect();if(tonConnectUI)try{await tonConnectUI.openModal()}catch{}}
+function startTonLoop(){clearInterval(tonPollTimer);let k=0;tonPollTimer=setInterval(async()=>{if(!activeTonOrder||++k>45)return clearInterval(tonPollTimer);await verifyTonNow(true)},4000)}
+async function verifyTonNow(silent=false){if(!activeTonOrder)return;try{const r=await api('ton/verify',{orderId:activeTonOrder.orderId,senderAddress:connectedTonAddress});if(r&&r.ok){clearInterval(tonPollTimer);$('tonPendingBox').style.display='none';activeTonOrder=null;toast(`💎 واریز ${fmt(r.tonPaid)} TON تایید شد!`);poll()}else if(!silent)toast(r.error||'هنوز تراکنش تایید نشده است')}catch{}}
+function reopenTonkeeperLink(){if(!activeTonOrder)return;const u=activeTonOrder.tonkeeperUniversal;if(tg&&tg.openLink)tg.openLink(u);else window.open(u,'_blank')}
+async function depositWithTonkeeper(){const tonAmount=Number($('depTonAmt').value||0);if(!(tonAmount>=0.01&&tonAmount<=50))return toast('مبلغ واریز باید بین 0.01 تا 50 TON باشد');try{const prep=await api('ton/prepare',{tonAmount,senderAddress:connectedTonAddress});activeTonOrder=prep;$('tonPendingBox').style.display='block';$('tonPendingTxt').textContent=`در انتظار تایید ${fmt(prep.tonAmount)} TON...`;startTonLoop();if(tonConnectUI&&tonConnectUI.connected){try{await tonConnectUI.sendTransaction({validUntil:Math.floor(Date.now()/1000)+600,messages:[{address:prep.address,amount:prep.nanoAmount,payload:prep.payloadBoc}]});setTimeout(()=>verifyTonNow(false),2500);return}catch{}}if(tg&&tg.openLink)tg.openLink(prep.tonkeeperUniversal);else window.open(prep.tonkeeperUniversal,'_blank')}catch{}}
+$('wdAmt')?.addEventListener('input',()=>{const v=Number($('wdAmt').value||0);if($('wdCalc'))$('wdCalc').textContent=`مالیات 10%: ${v>=0.2?fmt(v*0.1):0} TON • دریافتی خالص: ${v>=0.2?fmt(v*0.9):0} TON`});
+async function requestWithdraw(){const amount=Number($('wdAmt').value||0),tonAddress=String($('wdTon').value||'').trim();if(!(amount>=0.2))return toast('حداقل برداشت 0.2 TON است');try{await api('withdraw',{amount,tonAddress});$('wdAmt').value='';$('wdTon').value='';toast('درخواست برداشت ثبت شد');poll()}catch{}}
+
+const _origSetUser=setUser;
+setUser=function(u){
+  _origSetUser(u);
+  if(u.botUsername){botUsername=cleanBotName(u.botUsername);$('botun').textContent='@'+botUsername}
+  if(u.tonDeposit){if($('tonAddrDisp'))$('tonAddrDisp').textContent=u.tonDeposit.address;if($('tonMemoDisp'))$('tonMemoDisp').textContent=u.tonDeposit.memo}
+  if($('refCnt'))$('refCnt').textContent=u.refCount||0;
+  if($('refEarn'))$('refEarn').textContent=fmt(u.refEarned||0)+' TON';
+  updateRefLink();
+};
+
+const TX={crash_bet:['🚀','شرط کرش'],crash_win:['🚀','برد کرش'],arena_join:['⚔️','ورود آرنا'],arena_win:['🏆','برد آرنا'],wheel:['🎡','گردونه'],tag:['🏷','جایزه‌ی اسم'],bonus:['🎁','هدیه'],ton_deposit:['💎','واریز TON'],withdraw:['💸','برداشت TON'],withdraw_refund:['↩️','برگشت برداشت'],referral:['🤝','پاداش رفرال'],admin_coins:['🛠️','تغییر ادمین'],admin_add:['➕','شارژ ادمین'],admin_sub:['➖','کسر ادمین']};
+function ledgerHtml(tx){return (tx||[]).map(t=>{const amt=t.amt!==undefined?t.amt:(t.amount||0),ts=t.t||t.at||Date.now(),bal=t.bal!==undefined?t.bal:(t.after||0);const m=TX[t.source]||['•',t.source||t.type||'تراکنش'],d=new Date(ts);return `<div class="hrow"><div style="font-size:22px">${m[0]}</div><div class="grow"><div class="nm">${m[1]}${t.note&&t.note!==m[1]?' <span class="mut">'+esc(t.note)+'</span>':''}</div><div class="mut">${d.toLocaleDateString('fa-IR')} ${d.toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})}</div></div><div style="text-align:left"><b class="${amt>=0?'pos':'neg'}">${amt>=0?'+':''}${fmt(amt)} TON</b><div class="mut">موجودی ${fmt(bal)} TON</div></div></div>`}).join('')||'<div class="mut">سابقه‌ای نیست</div>'}
+async function openLedger(){$('ltitle').textContent='📜 سابقه‌ی مالی';const d=await api('state');$('lbody').innerHTML=ledgerHtml(d.user.txs||[]);openScr('ledger')}
+
+async function lbTab(k,b){lbKey=k;document.querySelectorAll('#p-lb .sub button').forEach(x=>x.classList.remove('on'));if(b)b.classList.add('on');
+  const d=await api('leaderboard');$('lbbox').innerHTML=d[k].map((u,i)=>`<div class="lb"><span class="rk">${i<3?['🥇','🥈','🥉'][i]:i+1}</span><div class="av" style="width:34px;height:34px;font-size:14px">${avHtml(u)}</div><span class="grow nm">${esc(u.name)} <span class="mut">Lv${u.level}</span></span><b style="color:var(--gold)">${fmt(u.value)} TON</b></div>`).join('')||'<div class="mut">هنوز داده‌ای نیست</div>'}
+
+let AU=[];
+async function loadAdmin(){
+  const d=await api('admin/users');const s=d.settings;
+  $('smin').value=s.minMult;$('smax').value=s.maxMult;$('sedge').value=s.edge;$('sstart').value=s.startCoins||0;$('aq').value=(s.queue||[]).join(' ');
+  AU=d.users||[];
+  if($('adeposits'))$('adeposits').innerHTML=(d.deposits||[]).map(dep=>`<div class="pl" onclick="showAdminUser('${dep.uid}')"><div><div><b>${esc(dep.name||dep.uid)}</b> ${dep.username?`<small class="mut">@${esc(dep.username)}</small>`:''}</div><div class="mut">آیدی: <b>${dep.uid}</b> • ${new Date(dep.at||Date.now()).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})}</div></div><b class="pos">+${fmt(dep.amount)} TON</b></div>`).join('')||'<div class="mut">واریزی ثبت نشده است</div>';
+  if($('awithdrawals'))$('awithdrawals').innerHTML=(d.withdrawals||[]).filter(w=>w.status==='pending').map(w=>`<div class="pl" style="flex-direction:column;align-items:stretch;gap:6px"><div><b>${esc(w.name)}</b> (${w.uid}) • <b>${fmt(w.gross)} TON</b> (خالص ${fmt(w.net)} TON)</div><div class="mut" style="direction:ltr;text-align:right">${esc(w.tonAddress||'—')}</div><div class="row"><button class="g" style="padding:7px" onclick="decideWd('${w.id}','approve')">تایید</button><button class="r" style="padding:7px" onclick="decideWd('${w.id}','reject')">رد</button></div></div>`).join('')||'<div class="mut">درخواست برداشتی نیست</div>';
+  filterUsers();
+}
+function showAdminUser(uid){
+  const u=AU.find(x=>x.id===uid);if(!u)return;$('aid').value=u.id;
+  const refs=(u.referrals||[]).map((r,idx)=>`<div class="pl" onclick="showAdminUser('${r.id}')"><span>${idx+1}. <b>${esc(r.name)}</b> <small class="mut">(${r.id})</small></span><span>💎 ${fmt(r.coins)} TON</span></div>`).join('')||'<div class="mut">زیرمجموعه‌ای ندارد</div>';
+  if($('auserDetail'))$('auserDetail').innerHTML=`<div class="glass card" style="margin:0"><b>${esc(u.name)}</b> (${u.id}) • موجودی: <b style="color:var(--gold)">${fmt(u.coins)} TON</b> • رفرال: <b>${u.refCount||0}</b><div class="mut" style="margin:6px 0">زیرمجموعه‌ها:</div>${refs}</div>`;
+}
+async function decideWd(id,action){await api('admin/withdraw',{id,action});toast('ثبت شد');loadAdmin();poll()}
+async function adminCoins(){const r=await api('admin/coins',{id:$('aid').value,amount:$('aamt').value,note:$('anote').value});toast(`انجام شد ← ${fmt(r.coins)} TON`);loadAdmin();poll()}
+async function adminHist(){const u=AU.find(x=>x.id===$('aid').value||('@'+x.username)===$('aid').value);if(!u)return toast('کاربر را انتخاب کنید');$('ltitle').textContent='📜 '+u.name;$('lbody').innerHTML=ledgerHtml(u.txs||[]);openScr('ledger')}
+async function adminBan(b){await api('admin/ban',{id:$('aid').value,banned:b});toast('انجام شد');loadAdmin()}
+async function adminQueue(){await api('admin/queue',{queue:$('aq').value.split(/[\s,]+/).filter(Boolean)});toast('صف ذخیره شد')}
+async function adminSettings(){await api('admin/settings',{minMult:$('smin').value,maxMult:$('smax').value,edge:$('sedge').value,startCoins:0});toast('ذخیره شد')}
+function filterUsers(){const q=$('asr').value.trim().toLowerCase().replace(/^@/,'');const L=AU.filter(u=>!q||(u.name+' '+u.username+' '+u.id).toLowerCase().includes(q));$('acnt').textContent=AU.length;
+  $('ausers').innerHTML=L.slice(0,100).map(u=>`<div class="pl" onclick="showAdminUser('${u.id}')"><span>${esc(u.name)} <small class="mut">${u.username?'@'+esc(u.username)+' ':''}${u.id}</small></span><span>💎 ${fmt(u.coins)} TON${u.banned?' 🚫':''}</span></div>`).join('')}
+async function adminDm(){const r=await api('admin/dm',{id:$('aid').value,text:$('adm').value});toast(r.ok?'ارسال شد':'ارسال نشد')}
+async function adminBc(){const r=await api('admin/broadcast',{text:$('abc').value});toast('ارسال شد: '+r.sent)}
+
+async function poll(){try{const d=await api('state');st=d;syncT=Date.now();setUser(d.user);renderCrash();if(scr==='arena'||!poll.a){renderArena();poll.a=1}}catch{}}
+api('me').then(d=>{if(d&&d.user)setUser(d.user);botUsername=cleanBotName(d.botUsername||'');$('botun').textContent='@'+(botUsername||'—');updateRefLink();initTonConnect()}).catch(()=>{});
+poll();setInterval(poll,400);setInterval(()=>{if(st&&scr==='arena')renderArena()},250);
 </script>
 </body>
 </html>
