@@ -461,10 +461,39 @@ input:focus{border-color:var(--acc2)}
 <script>
 const tg=window.Telegram&&Telegram.WebApp; if(tg){try{tg.ready();tg.expand();tg.setHeaderColor&&tg.setHeaderColor('#090305');tg.setBackgroundColor&&tg.setBackgroundColor('#090305')}catch(e){}}
 const DEV_UID=new URLSearchParams(location.search).get('dev');
+function getInitData(){
+  try{ if(tg&&tg.initData) return tg.initData; }catch(e){}
+  try{
+    const d=new URLSearchParams(location.hash.replace(/^#/,'')).get('tgWebAppData');
+    if(d) return d;
+  }catch(e){}
+  try{
+    const s=JSON.parse(sessionStorage.getItem('__telegram__initParams')||'{}');
+    if(s.tgWebAppData) return s.tgWebAppData;
+  }catch(e){}
+  return '';
+}
 async function api(p,body){
-  const h={'content-type':'application/json','x-init-data':tg?tg.initData:''}; if(DEV_UID)h['x-dev-user']=DEV_UID;
-  const r=await fetch('/api/'+p,{method:body?'POST':'GET',headers:h,body:body?JSON.stringify(body):undefined});
-  const j=await r.json(); if(!r.ok){toast(j.error||'خطا');throw j} return j;
+  const idata=getInitData();
+  const h={'content-type':'application/json','x-init-data':idata}; if(DEV_UID)h['x-dev-user']=DEV_UID;
+  let r,j;
+  try{
+    r=await fetch('/api/'+p,{method:body?'POST':'GET',headers:h,body:body?JSON.stringify(body):undefined});
+    j=await r.json();
+  }catch(e){
+    toast('خطای شبکه یا پاسخ نامعتبر از سرور');
+    throw {error:'network'};
+  }
+  if(!r.ok){
+    if(r.status===401){
+      const n=document.getElementById('nm'), l=document.getElementById('lv');
+      if(n) n.textContent='⚠️ '+(j.error||'خطای ورود');
+      if(l) l.textContent='initData: '+(idata?'دارد':'ندارد')+' | اسکریپت تلگرام: '+(tg?'لود شد':'لود نشد');
+    }
+    toast(j.error||'خطا');
+    throw j;
+  }
+  return j;
 }
 const $=id=>document.getElementById(id);
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2600)}
